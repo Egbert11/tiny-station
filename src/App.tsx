@@ -6,8 +6,10 @@ import { DriverConsole } from './components/DriverConsole.tsx';
 import { DynamicLedStrip } from './components/DynamicLedStrip.tsx';
 import { StationAtlas } from './components/StationAtlas.tsx';
 import { TransitStage } from './components/TransitStage.tsx';
-import { getCityById, getLineById, type CityInfo, type StationNode } from './data/cities.ts';
+import { getCityById, getLineById, type CityInfo, type StationNode, type TransitLine } from './data/cities.ts';
 import {
+  clickPassingTrain,
+  clickWindowLandmark,
   createInitialSimState,
   getNextStationIndex,
   selectCityOrLine,
@@ -66,9 +68,17 @@ export function App() {
         cantonese: sim.cantoneseEnabled && ev.city.supportsCantonese,
       });
     } else if (ev.type === 'doorsOpened') {
-      if (ev.delivered) {
+      if (ev.newlyUnlockedCity) {
         playSuccessFanfare();
-        void confetti({ particleCount: 60, spread: 75, origin: { y: 0.65 } });
+        void confetti({ particleCount: 95, spread: 90, origin: { y: 0.6 } });
+        speakStation(
+          `恭喜解锁${ev.newlyUnlockedCity.specialVehicle.name}`,
+          `Unlocked ${ev.newlyUnlockedCity.specialVehicle.en}`,
+          { cantonese: false },
+        );
+      } else if (ev.delivered) {
+        playSuccessFanfare();
+        void confetti({ particleCount: 65, spread: 75, origin: { y: 0.65 } });
         speakStation(`送到啦，欢迎来到${ev.station.name}`, `Welcome to ${ev.station.en}`, {
           cantonese: sim.cantoneseEnabled && city.supportsCantonese,
         });
@@ -109,10 +119,25 @@ export function App() {
   };
 
   const handleSpeakQuest = () => {
-    const targetSt = line.stations.find((s) => s.name === sim.riderQuest.targetStationName) ?? nextStation;
-    speakStation(`我要去${targetSt.name}`, `I am going to ${targetSt.en}`, {
+    const q = sim.riderQuest;
+    const targetLine = getLineById(city, q.targetLineId);
+    const targetSt = targetLine.stations.find((s) => s.name === q.targetStationName) ?? nextStation;
+    const hint = q.viaTransferStation ? `先到${q.viaTransferStation}换乘${targetLine.code}，` : '';
+    speakStation(`${hint}我要去${targetSt.name}`, `Going to ${targetSt.en}`, {
       cantonese: false,
     });
+  };
+
+  const handleClickPassingTrain = (passingLine: TransitLine) => {
+    playTransitBell(passingLine.kind === 'bus');
+    speakStation(`遇到${passingLine.code}`, passingLine.code, { cantonese: false });
+    setSim((prev) => clickPassingTrain(prev));
+  };
+
+  const handleClickLandmark = (st: StationNode) => {
+    playSuccessFanfare();
+    speakStation(`${st.name}，${st.fact}`, st.en, { cantonese: false, zhOnly: true });
+    setSim((prev) => clickWindowLandmark(prev));
   };
 
   const handleToggleDoors = () => {
@@ -160,14 +185,13 @@ export function App() {
 
   return (
     <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50">
-      {/* Top Navigation Header */}
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 shadow-xs sm:px-6">
+      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 shadow-xs sm:px-6 sm:py-2.5">
         <div className="flex items-center gap-2">
           <span className="text-2xl">🚇</span>
           <div>
             <h1 className="text-base font-black text-slate-900 sm:text-lg">小小站长 · Tiny Station</h1>
             <p className="hidden text-[11px] font-bold text-slate-400 sm:block">
-              已点亮 {sim.unlockedKeys.length} 个城市站点 · ⭐ {sim.stars}
+              已点亮 {sim.unlockedKeys.length} 个城市站点 · 已解锁 {sim.unlockedSpecialCities.length}/6 特种列车 · ⭐ {sim.stars}
             </p>
           </div>
         </div>
@@ -176,7 +200,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setMode('drive')}
-            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-black transition active:scale-95 ${
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-black transition active:scale-95 sm:px-4 sm:py-2 sm:text-sm ${
               mode === 'drive' ? 'bg-sky-500 text-white shadow' : 'bg-slate-100 text-slate-600'
             }`}
           >
@@ -187,7 +211,7 @@ export function App() {
           <button
             type="button"
             onClick={() => setMode('atlas')}
-            className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-black transition active:scale-95 ${
+            className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-black transition active:scale-95 sm:px-4 sm:py-2 sm:text-sm ${
               mode === 'atlas' ? 'bg-amber-400 text-slate-900 shadow' : 'bg-slate-100 text-slate-600'
             }`}
           >
@@ -207,6 +231,8 @@ export function App() {
             state={sim}
             onSpeakStation={handleSpeakStation}
             onSpeakQuest={handleSpeakQuest}
+            onClickPassingTrain={handleClickPassingTrain}
+            onClickLandmark={handleClickLandmark}
           />
           <DynamicLedStrip
             city={city}
@@ -221,6 +247,7 @@ export function App() {
             state={sim}
             onOpenCityPicker={() => setPickerOpen(true)}
             onToggleCantonese={() => setSim((p) => ({ ...p, cantoneseEnabled: !p.cantoneseEnabled }))}
+            onToggleSpecialVehicle={() => setSim((p) => ({ ...p, useSpecialVehicle: !p.useSpecialVehicle }))}
             onToggleDoors={handleToggleDoors}
             onReannounce={() => handleSpeakStation(sim.arrivedHold ? currentStation : nextStation)}
             onSpeedChange={handleSpeedChange}

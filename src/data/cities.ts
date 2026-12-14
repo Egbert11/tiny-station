@@ -20,6 +20,15 @@ export interface TransitLine {
   stations: readonly StationNode[];
 }
 
+export interface SpecialVehicle {
+  name: string;
+  en: string;
+  emoji: string;
+  color: string;
+  accentColor: string;
+  speedBoost: number;
+}
+
 export interface CityInfo {
   id: 'shenzhen' | 'guangzhou' | 'beijing' | 'shanghai' | 'hongkong' | 'chengdu';
   name: string;
@@ -28,6 +37,7 @@ export interface CityInfo {
   badgeColor: string;
   supportsCantonese: boolean;
   skylineTheme: 'coastal' | 'canton' | 'imperial' | 'bund' | 'harbour' | 'bamboo';
+  specialVehicle: SpecialVehicle;
   lines: readonly TransitLine[];
 }
 
@@ -40,6 +50,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#00A651',
     supportsCantonese: true,
     skylineTheme: 'coastal',
+    specialVehicle: {
+      name: '深圳未来空铁号',
+      en: 'Shenzhen Sky Express',
+      emoji: '🛸',
+      color: '#7c3aed',
+      accentColor: '#38bdf8',
+      speedBoost: 1.35,
+    },
     lines: [
       {
         id: 'sz-1',
@@ -113,6 +131,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#EA7600',
     supportsCantonese: true,
     skylineTheme: 'canton',
+    specialVehicle: {
+      name: '广州花城无人小火车',
+      en: 'Canton Flower APM',
+      emoji: '🚝',
+      color: '#0284c7',
+      accentColor: '#facc15',
+      speedBoost: 1.3,
+    },
     lines: [
       {
         id: 'gz-1',
@@ -185,6 +211,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#C8102E',
     supportsCantonese: false,
     skylineTheme: 'imperial',
+    specialVehicle: {
+      name: '北京复古叮当电车',
+      en: 'Beijing Vintage Tram',
+      emoji: '🚋',
+      color: '#b91c1c',
+      accentColor: '#fbbf24',
+      speedBoost: 1.25,
+    },
     lines: [
       {
         id: 'bj-1',
@@ -195,6 +229,7 @@ export const CITIES: readonly CityInfo[] = [
         color: '#C8102E',
         stations: [
           { name: '军事博物馆', pinyin: 'jūn shì bó wù guǎn', en: 'Military Museum', emoji: '🚁', fact: '馆里停着真飞机和火车头！' },
+          { name: '复兴门', pinyin: 'fù xīng mén', en: 'Fuxingmen', emoji: '🔄', fact: '北京最早的换乘站，可以换2号线！' },
           { name: '西单', pinyin: 'xī dān', en: 'Xidan', emoji: '🛍️', fact: '长安街西边超热闹的地方！' },
           { name: '天安门西', pinyin: 'tiān ān mén xī', en: 'Tiananmen West', emoji: '🎶', fact: '旁边就是水滴形的国家大剧院！' },
           { name: '天安门东', pinyin: 'tiān ān mén dōng', en: 'Tiananmen East', emoji: '🏮', fact: '走出站就是红墙黄瓦的天安门广场！' },
@@ -210,9 +245,11 @@ export const CITIES: readonly CityInfo[] = [
         kind: 'metro',
         color: '#005BAC',
         stations: [
+          { name: '复兴门', pinyin: 'fù xīng mén', en: 'Fuxingmen', emoji: '🔄', fact: '在这里换乘大红色的1号线！' },
           { name: '西直门', pinyin: 'xī zhí mén', en: 'Xizhimen', emoji: '🐼', fact: '走几步就是北京动物园看大熊猫！' },
           { name: '鼓楼大街', pinyin: 'gǔ lóu dà jiē', en: 'Gulou Dajie', emoji: '🥁', fact: '古老的钟楼和鼓楼就在旁边！' },
           { name: '雍和宫', pinyin: 'yōng hé gōng', en: 'Yonghegong', emoji: '🛕', fact: '红墙金顶的美丽古建筑！' },
+          { name: '朝阳门', pinyin: 'cháo yáng mén', en: 'Chaoyangmen', emoji: '🚌', fact: '出站就可以坐101路有轨大辫子电车！' },
           { name: '前门', pinyin: 'qián mén', en: 'Qianmen', emoji: '🚊', fact: '地面上还有叮当响的老电车！' },
         ],
       },
@@ -227,7 +264,7 @@ export const CITIES: readonly CityInfo[] = [
           { name: '动物园', pinyin: 'dòng wù yuán', en: 'Beijing Zoo', emoji: '🐼', fact: '长着两条“大辫子”的无轨电车出发！', environment: 'street' },
           { name: '北海公园', pinyin: 'běi hǎi gōng yuán', en: 'Beihai Park', emoji: '⛵', fact: '湖面上白塔倒映在水里真漂亮！', environment: 'street' },
           { name: '故宫', pinyin: 'gù gōng', en: 'Forbidden City', emoji: '🏯', fact: '穿过红墙大角楼和护城河！', environment: 'street' },
-          { name: '朝阳门', pinyin: 'cháo yáng mén', en: 'Chaoyangmen', emoji: '🚌', fact: '坐着电车看老北京胡同！', environment: 'street' },
+          { name: '朝阳门', pinyin: 'cháo yáng mén', en: 'Chaoyangmen', emoji: '🔄', fact: '在这里可以换乘蓝色的2号线！', environment: 'street' },
         ],
       },
     ],
@@ -240,6 +277,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#8CC63F',
     supportsCantonese: false,
     skylineTheme: 'bund',
+    specialVehicle: {
+      name: '上海超高速磁悬浮',
+      en: 'Shanghai Maglev',
+      emoji: '🚄',
+      color: '#0284c7',
+      accentColor: '#e2e8f0',
+      speedBoost: 1.5,
+    },
     lines: [
       {
         id: 'sh-2',
@@ -297,6 +342,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#0075C2',
     supportsCantonese: true,
     skylineTheme: 'harbour',
+    specialVehicle: {
+      name: '百年绿色叮叮电车',
+      en: 'HK Heritage Tram',
+      emoji: '🚋',
+      color: '#15803d',
+      accentColor: '#fde047',
+      speedBoost: 1.25,
+    },
     lines: [
       {
         id: 'hk-isl',
@@ -352,6 +405,14 @@ export const CITIES: readonly CityInfo[] = [
     badgeColor: '#D946EF',
     supportsCantonese: false,
     skylineTheme: 'bamboo',
+    specialVehicle: {
+      name: '成都大熊猫主题专列',
+      en: 'Chengdu Panda Express',
+      emoji: '🐼',
+      color: '#16a34a',
+      accentColor: '#ffffff',
+      speedBoost: 1.3,
+    },
     lines: [
       {
         id: 'cd-3',
@@ -364,6 +425,7 @@ export const CITIES: readonly CityInfo[] = [
           { name: '熊猫大道', pinyin: 'xióng māo dà dào', en: 'Panda Avenue', emoji: '🐼', fact: '站台墙上画满胖嘟嘟的大熊猫！' },
           { name: '动物园', pinyin: 'dòng wù yuán', en: 'Chengdu Zoo', emoji: '🦁', fact: '成都小朋友周末最爱的动物园站！' },
           { name: '春熙路', pinyin: 'chūn xī lù', en: 'Chunxi Road', emoji: '🧸', fact: '抬头就能看见趴在楼顶的大熊猫！' },
+          { name: '省体育馆', pinyin: 'shěng tǐ yù guǎn', en: 'Sichuan Gymnasium', emoji: '🔄', fact: '可以换乘深蓝色的1号线！' },
           { name: '武侯祠', pinyin: 'wǔ hóu cí', en: 'Wuhou Shrine', emoji: '🎋', fact: '红墙竹影旁边就是锦里古街！' },
         ],
       },
@@ -377,7 +439,7 @@ export const CITIES: readonly CityInfo[] = [
         stations: [
           { name: '文殊院', pinyin: 'wén shū yuàn', en: 'Wenshu Monastery', emoji: '🏮', fact: '红墙外面有甜甜的糖油果子！' },
           { name: '天府广场', pinyin: 'tiān fǔ guǎng chǎng', en: 'Tianfu Square', emoji: '☀️', fact: '太极鱼形状的成都市中心！' },
-          { name: '省体育馆', pinyin: 'shěng tǐ yù guǎn', en: 'Sichuan Gymnasium', emoji: '🔄', fact: '可以换乘粉色的3号线！' },
+          { name: '省体育馆', pinyin: 'shěng tǐ yù guǎn', en: 'Sichuan Gymnasium', emoji: '🔄', fact: '可以换乘粉色的3号线熊猫线！' },
           { name: '世纪城', pinyin: 'shì jì chéng', en: 'Century City', emoji: '🦋', fact: '高新区闪闪发光的现代站！' },
         ],
       },
@@ -410,4 +472,18 @@ export function findTransferLinesAtStation(city: CityInfo, currentLineId: string
   return city.lines.filter(
     (line) => line.id !== currentLineId && line.stations.some((st) => st.name === stationName),
   );
+}
+
+export function getCityUniqueStationNames(city: CityInfo): string[] {
+  const seen = new Set<string>();
+  for (const line of city.lines) {
+    for (const st of line.stations) {
+      seen.add(st.name);
+    }
+  }
+  return Array.from(seen);
+}
+
+export function getUnlockThresholdForCity(city: CityInfo): number {
+  return Math.min(5, getCityUniqueStationNames(city).length);
 }
