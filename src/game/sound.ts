@@ -41,62 +41,65 @@ function playTone(
   osc.stop(now + duration + 0.02);
 }
 
-export function playHorn(): void {
-  playTone(349.23, 0.12, 0, 'triangle', 0.16);
-  playTone(466.16, 0.22, 0.13, 'triangle', 0.16);
+export function playBusHorn(): void {
+  playTone(311.13, 0.14, 0, 'sawtooth', 0.09);
+  playTone(392.0, 0.24, 0.14, 'sawtooth', 0.09);
 }
 
-export function playTurboBoost(): void {
-  playTone(220, 0.35, 0, 'sawtooth', 0.1, 660);
-  playTone(440, 0.35, 0.05, 'triangle', 0.12, 880);
+export function playDoorChime(): void {
+  playTone(659.25, 0.16, 0, 'sine', 0.14);
+  playTone(523.25, 0.26, 0.15, 'sine', 0.14);
 }
 
-export function playRocketLaunch(): void {
-  playTone(280, 0.42, 0, 'triangle', 0.15, 920);
-  playTone(523.25, 0.18, 0.12, 'sine', 0.14);
-  playTone(783.99, 0.24, 0.24, 'sine', 0.15);
+export function playBoardingHappy(): void {
+  playTone(523.25, 0.1, 0, 'sine', 0.14);
+  playTone(659.25, 0.1, 0.08, 'sine', 0.14);
+  playTone(783.99, 0.18, 0.16, 'sine', 0.15);
 }
 
-export function playLandBounce(): void {
-  playTone(180, 0.16, 0, 'sine', 0.16, 95);
-  playTone(260, 0.12, 0.09, 'sine', 0.12, 340);
+export function playDropoffFanfare(): void {
+  playTone(523.25, 0.12, 0, 'triangle', 0.14);
+  playTone(659.25, 0.12, 0.09, 'triangle', 0.14);
+  playTone(783.99, 0.12, 0.18, 'triangle', 0.14);
+  playTone(1046.5, 0.28, 0.27, 'sine', 0.16);
 }
 
-export function playToyCrash(): void {
-  playTone(240, 0.14, 0, 'triangle', 0.16, 480);
-  playTone(160, 0.18, 0.05, 'square', 0.08, 90);
+export function playFuelGlug(): void {
+  playTone(260, 0.12, 0, 'sine', 0.14, 420);
 }
 
-export function playWaterSplash(): void {
-  playTone(520, 0.12, 0, 'sine', 0.12, 260);
-  playTone(680, 0.14, 0.05, 'sine', 0.12, 340);
-  playTone(840, 0.16, 0.1, 'sine', 0.1, 420);
+export function playBubbleScrub(): void {
+  playTone(480, 0.1, 0, 'sine', 0.12, 740);
 }
 
-export function playStarRing(ringId: number): void {
-  const base = 440 + ringId * 75;
-  playTone(base, 0.14, 0, 'sine', 0.15);
-  playTone(base * 1.25, 0.16, 0.09, 'sine', 0.15);
-  playTone(base * 1.5, 0.24, 0.18, 'sine', 0.16);
+export function playMudSplat(): void {
+  playTone(170, 0.18, 0, 'triangle', 0.16, 75);
 }
 
-export function playResetPop(): void {
-  playTone(392, 0.1, 0, 'sine', 0.14);
-  playTone(523.25, 0.1, 0.07, 'sine', 0.14);
-  playTone(659.25, 0.16, 0.14, 'sine', 0.15);
+export function playBridgeLower(): void {
+  playTone(220, 0.35, 0, 'triangle', 0.12, 330);
 }
 
-export function speakShortWord(zh: string, en: string): void {
+export function playDuckQuack(): void {
+  playTone(480, 0.1, 0, 'square', 0.07, 360);
+  playTone(500, 0.1, 0.13, 'square', 0.07, 370);
+}
+
+export function playRocketFly(): void {
+  playTone(300, 0.4, 0, 'triangle', 0.14, 880);
+}
+
+export function speakBilingual(zh: string, en: string): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
 
   const uZh = new SpeechSynthesisUtterance(zh);
   uZh.lang = 'zh-CN';
-  uZh.rate = 1.0;
+  uZh.rate = 0.96;
 
   const uEn = new SpeechSynthesisUtterance(en);
   uEn.lang = 'en-US';
-  uEn.rate = 0.95;
+  uEn.rate = 0.92;
 
   window.speechSynthesis.speak(uZh);
   window.speechSynthesis.speak(uEn);

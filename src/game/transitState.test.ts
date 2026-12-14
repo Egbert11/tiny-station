@@ -1,58 +1,66 @@
 import { describe, expect, it } from 'vitest';
-import { POND_POS, RAMPS, SKY_RINGS } from './stations.ts';
-import { createInitialStuntState, stepStunt, toggleFly, triggerResetProps, triggerTurbo } from './transitState.ts';
+import { BUS_STOPS, ROAD_SPOTS } from './stations.ts';
+import {
+  createInitialBusState,
+  lowerDrawbridge,
+  pumpFuel,
+  scrubCarWash,
+  stepBus,
+  toggleBusDoors,
+} from './transitState.ts';
 
-describe('stunt transit V3', () => {
-  it('accelerates smoothly with joystick and banks into turns', () => {
-    const start = createInitialStuntState();
-    const next = stepStunt(start, 0.2, { x: 0, y: 1 });
-    expect(next.speed).toBeGreaterThan(2);
-    expect(next.z).toBeLessThan(start.z);
+describe('Dr. Panda style Bus Driver state', () => {
+  it('starts at Zoo stop with 1 frog passenger wanting to go to Hospital', () => {
+    const state = createInitialBusState();
+    expect(state.nearbyStop?.id).toBe('zoo');
+    expect(state.passengers[0].targetStopId).toBe('hospital');
   });
 
-  it('auto-launches into flight when hitting a rainbow ramp at speed', () => {
-    const ramp = RAMPS[0];
+  it('drops off passengers at destination stop and boards waiting animals', () => {
+    let state = createInitialBusState();
+    state = toggleBusDoors(state); // board pandas at Zoo
+    expect(state.passengers.length).toBeGreaterThan(1);
+
+    // Move to Hospital
+    state = { ...state, doorsOpen: false, progress: BUS_STOPS[1].progress };
+    state = toggleBusDoors(state);
+    expect(state.lastEvent?.type).toBe('boarded');
+    if (state.lastEvent?.type === 'boarded') {
+      expect(state.lastEvent.droppedCount).toBe(1);
+    }
+  });
+
+  it('stops before raised drawbridge until lowered, then crosses', () => {
     const approaching = {
-      ...createInitialStuntState(),
-      x: ramp.x,
-      z: ramp.z,
-      vx: 10,
-      vz: 0,
-      speed: 10,
+      ...createInitialBusState(),
+      progress: ROAD_SPOTS.bridge.progress - 0.01,
+      speed: 0.02,
+      throttle: 1,
+      bridgeDown: false,
     };
-    const launched = stepStunt(approaching, 0.05, { x: 1, y: 0 });
-    expect(launched.isFlying).toBe(true);
-    expect(launched.stars).toBe(1);
-    expect(launched.lastEvent?.type).toBe('rampLaunch');
+    const stopped = stepBus(approaching, 0.05);
+    expect(stopped.speed).toBe(0);
+
+    const lowered = lowerDrawbridge(stopped);
+    expect(lowered.bridgeDown).toBe(true);
+    const crossed = stepBus({ ...lowered, throttle: 1 }, 0.2);
+    expect(crossed.speed).toBeGreaterThan(0);
   });
 
-  it('collects aerial sky rings while flying and splashes in duck pond', () => {
-    const ring = SKY_RINGS[0];
-    const flyingAtRing = {
-      ...toggleFly(createInitialStuntState()),
-      x: ring.x,
-      z: ring.z,
-      altitude: ring.y,
-    };
-    const hitRing = stepStunt(flyingAtRing, 0.05, { x: 1, y: 0 });
-    expect(hitRing.collectedRings).toContain(ring.id);
-    expect(hitRing.lastEvent?.type).toBe('skyRing');
+  it('supports mud splat, car wash cleaning, and gas pumping', () => {
+    const muddy = stepBus(
+      { ...createInitialBusState(), progress: ROAD_SPOTS.mud.progress, speed: 0.02, throttle: 1 },
+      0.05,
+    );
+    expect(muddy.mudSpots).toBe(3);
 
-    const atPond = {
-      ...createInitialStuntState(),
-      x: POND_POS.x,
-      z: POND_POS.z,
-      vx: 8,
-      speed: 8,
-    };
-    const splashed = stepStunt(atPond, 0.05, { x: 1, y: 0 });
-    expect(splashed.lastEvent?.type).toBe('splash');
-  });
+    let washed = scrubCarWash(muddy, 50);
+    washed = scrubCarWash(washed, 60);
+    expect(washed.mudSpots).toBe(0);
+    expect(washed.lastEvent?.type).toBe('washedClean');
 
-  it('supports turbo boost and toy prop reset counter', () => {
-    const boosted = triggerTurbo(createInitialStuntState());
-    expect(boosted.turboTimer).toBeGreaterThan(1);
-    const reset = triggerResetProps(boosted);
-    expect(reset.resetCounter).toBe(1);
+    const fueled = pumpFuel({ ...washed, fuel: 80 }, 25);
+    expect(fueled.fuel).toBe(100);
+    expect(fueled.lastEvent?.type).toBe('fueledFull');
   });
 });

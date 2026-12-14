@@ -1,260 +1,299 @@
 import {
-  PAINT_COLORS,
-  POND_POS,
-  RAMPS,
-  SKY_RINGS,
-  WORLD_RADIUS,
-  distance2D,
-  type SkyRingInfo,
+  BUS_STOPS,
+  MAX_PASSENGERS,
+  ROAD_SPOTS,
+  circularProgressDiff,
+  findNearbyBusStop,
+  pickNextTargetStop,
+  type BusStopInfo,
+  type Passenger,
 } from './stations.ts';
 
-export type VehicleMode = 'bus' | 'metro' | 'hotdog' | 'rocket';
+export type WeatherMode = 'sunny' | 'rainy' | 'night';
 
-export interface JoystickInput {
-  x: number;
-  y: number;
-}
+export type BusEvent =
+  | { type: 'boarded'; stop: BusStopInfo; droppedCount: number; boardedCount: number }
+  | { type: 'mudSplat' }
+  | { type: 'washedClean' }
+  | { type: 'fueledFull' }
+  | { type: 'bridgeOpened' }
+  | { type: 'duckHonked' }
+  | { type: 'flyToggle'; flying: boolean };
 
-export type StuntEvent =
-  | { type: 'rampLaunch' }
-  | { type: 'skyRing'; ring: SkyRingInfo }
-  | { type: 'splash' }
-  | { type: 'landed' }
-  | { type: 'turbo' };
-
-export interface StuntState {
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  heading: number;
-  speed: number;
-  turnBank: number; // body roll when turning
-  pitchTilt: number; // nose up/down when boosting/braking
-  altitude: number;
-  vy: number;
+export interface BusState {
+  progress: number;
+  laneOffset: number; // -2.8 .. 2.8 inside road
+  speed: number; // progress units per second (~0.025 cruise)
+  steer: number; // -1 .. 1
+  throttle: number; // -1 .. 1 (pedal held or cruise)
+  autoDrive: boolean;
+  doorsOpen: boolean;
+  wipersOn: boolean;
+  wiperPhase: number;
+  headlightsOn: boolean;
+  weather: WeatherMode;
   isFlying: boolean;
-  targetCruiseAlt: number;
-  turboTimer: number;
-  vehicleMode: VehicleMode;
-  bodyColor: string;
-  collectedRings: number[];
+  altitude: number;
+  fuel: number; // 0..100
+  mudSpots: number; // 0..3
+  washProgress: number; // 0..100 while at wash
+  bridgeDown: boolean;
+  duckJumpingTimer: number;
+  passengers: Passenger[];
+  waitingAtStops: Record<BusStopInfo['id'], Passenger[]>;
   stars: number;
-  resetCounter: number;
-  celebrateBurstCounter: number;
-  inPondCooldown: number;
-  rampCooldown: number;
-  lastEvent: StuntEvent | null;
+  activeSpot: 'none' | 'stop' | 'gas' | 'bridge' | 'wash' | 'crosswalk';
+  nearbyStop: BusStopInfo | null;
+  passengerSeed: number;
+  lastEvent: BusEvent | null;
 }
 
-function normalizeAngle(rad: number): number {
-  let a = rad;
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
-}
-
-export function createInitialStuntState(): StuntState {
+function createInitialWaiting(): Record<BusStopInfo['id'], Passenger[]> {
   return {
-    x: -14,
-    z: -26,
-    vx: 0,
-    vz: 0,
-    heading: Math.PI / 2,
+    zoo: [
+      { id: 'w-zoo-1', animalEmoji: '🐼', targetStopId: 'icecream' },
+      { id: 'w-zoo-2', animalEmoji: '🦁', targetStopId: 'park' },
+    ],
+    hospital: [{ id: 'w-hosp-1', animalEmoji: '🐰', targetStopId: 'zoo' }],
+    park: [{ id: 'w-park-1', animalEmoji: '🦊', targetStopId: 'hospital' }],
+    icecream: [{ id: 'w-ice-1', animalEmoji: '🐻', targetStopId: 'zoo' }],
+  };
+}
+
+export function createInitialBusState(): BusState {
+  return {
+    progress: BUS_STOPS[0].progress,
+    laneOffset: 0,
     speed: 0,
-    turnBank: 0,
-    pitchTilt: 0,
-    altitude: 0,
-    vy: 0,
+    steer: 0,
+    throttle: 0,
+    autoDrive: false,
+    doorsOpen: false,
+    wipersOn: false,
+    wiperPhase: 0,
+    headlightsOn: false,
+    weather: 'sunny',
     isFlying: false,
-    targetCruiseAlt: 9.5,
-    turboTimer: 0,
-    vehicleMode: 'bus',
-    bodyColor: PAINT_COLORS[0].hex,
-    collectedRings: [],
+    altitude: 0,
+    fuel: 85,
+    mudSpots: 0,
+    washProgress: 0,
+    bridgeDown: false,
+    duckJumpingTimer: 0,
+    passengers: [{ id: 'p-init', animalEmoji: '🐸', targetStopId: 'hospital' }],
+    waitingAtStops: createInitialWaiting(),
     stars: 0,
-    resetCounter: 0,
-    celebrateBurstCounter: 0,
-    inPondCooldown: 0,
-    rampCooldown: 0,
+    activeSpot: 'stop',
+    nearbyStop: BUS_STOPS[0],
+    passengerSeed: 1,
     lastEvent: null,
   };
 }
 
-export function stepStunt(state: StuntState, dtSeconds: number, joystick: JoystickInput): StuntState {
+export function stepBus(state: BusState, dtSeconds: number): BusState {
   const dt = Math.min(0.05, Math.max(0, dtSeconds));
-  const joyMag = Math.min(1, Math.hypot(joystick.x, joystick.y));
-  const hasInput = joyMag > 0.1;
 
-  let x = state.x;
-  let z = state.z;
-  let vx = state.vx;
-  let vz = state.vz;
-  let heading = state.heading;
-  let altitude = state.altitude;
-  let vy = state.vy;
-  let isFlying = state.isFlying;
-  let turboTimer = Math.max(0, state.turboTimer - dt);
-  let stars = state.stars;
-  let collectedRings = state.collectedRings;
-  let inPondCooldown = Math.max(0, state.inPondCooldown - dt);
-  let rampCooldown = Math.max(0, state.rampCooldown - dt);
-  let lastEvent: StuntEvent | null = null;
+  let speed = state.speed;
+  let progress = state.progress;
+  let laneOffset = state.laneOffset;
+  let fuel = state.fuel;
+  let mudSpots = state.mudSpots;
+  let washProgress = state.washProgress;
+  let bridgeDown = state.bridgeDown;
+  let lastEvent: BusEvent | null = null;
 
-  const isTurbo = turboTimer > 0;
-  const maxSpeed = (isFlying ? 24 : 18) * (isTurbo ? 1.55 : 1);
+  const effectiveThrottle = state.doorsOpen ? 0 : state.throttle !== 0 ? state.throttle : state.autoDrive ? 0.72 : 0;
+  const maxRate = (state.isFlying ? 0.036 : 0.025) * (fuel < 12 ? 0.65 : 1);
 
-  let turnDelta = 0;
-  if (hasInput || isTurbo) {
-    const dirX = hasInput ? joystick.x : Math.sin(heading);
-    const dirZ = hasInput ? -joystick.y : Math.cos(heading);
-    const desiredHeading = Math.atan2(dirX, dirZ);
-    turnDelta = normalizeAngle(desiredHeading - heading);
-    heading = heading + turnDelta * Math.min(1, dt * 8.5);
-
-    const targetVx = Math.sin(heading) * maxSpeed * (isTurbo ? 1 : joyMag);
-    const targetVz = Math.cos(heading) * maxSpeed * (isTurbo ? 1 : joyMag);
-    const accelRate = isFlying ? 5.0 : 7.0;
-    vx += (targetVx - vx) * Math.min(1, dt * accelRate);
-    vz += (targetVz - vz) * Math.min(1, dt * accelRate);
+  if (effectiveThrottle > 0) {
+    const target = maxRate * effectiveThrottle;
+    speed += (target - speed) * Math.min(1, dt * 3.5);
+  } else if (effectiveThrottle < 0) {
+    speed = Math.max(0, speed + effectiveThrottle * 0.06 * dt);
   } else {
-    const drag = isFlying ? 2.0 : 4.2;
-    vx *= Math.max(0, 1 - dt * drag);
-    vz *= Math.max(0, 1 - dt * drag);
+    speed *= Math.max(0, 1 - dt * 2.8);
+    if (speed < 0.0005) speed = 0;
   }
 
-  x += vx * dt;
-  z += vz * dt;
-  const speed = Math.hypot(vx, vz);
+  // Bridge blocking on ground if raised!
+  const distToBridge = ROAD_SPOTS.bridge.progress - progress;
+  const blockedByBridge = !state.isFlying && !bridgeDown && distToBridge > 0 && distToBridge < 0.024;
+  if (blockedByBridge) {
+    speed = 0;
+  }
 
-  // Soft circular toy-park bounce boundary
-  const distFromCenter = Math.hypot(x, z);
-  if (distFromCenter > WORLD_RADIUS) {
-    const nx = x / distFromCenter;
-    const nz = z / distFromCenter;
-    x = nx * WORLD_RADIUS;
-    z = nz * WORLD_RADIUS;
-    const dot = vx * nx + vz * nz;
-    if (dot > 0) {
-      vx -= 1.5 * dot * nx;
-      vz -= 1.5 * dot * nz;
+  // Reset bridge far behind so next lap it's an interactive event again!
+  if (bridgeDown && circularProgressDiff(progress, ROAD_SPOTS.bridge.progress) > 0.25) {
+    bridgeDown = false;
+  }
+
+  progress = (progress + speed * dt) % 1;
+
+  // Gentle lane steering inside the road (auto-recenters slightly so kids never get lost!)
+  if (Math.abs(state.steer) > 0.05 && speed > 0.002) {
+    laneOffset += state.steer * 3.6 * dt;
+  } else {
+    laneOffset *= Math.max(0, 1 - dt * 1.4);
+  }
+  laneOffset = Math.max(-2.6, Math.min(2.6, laneOffset));
+
+  // Fuel gentle usage
+  if (speed > 0.002) {
+    fuel = Math.max(8, fuel - dt * 1.2);
+  }
+
+  // Flying altitude spring
+  const targetAlt = state.isFlying ? 4.8 : 0;
+  const altitude = state.altitude + (targetAlt - state.altitude) * Math.min(1, dt * 4.5);
+
+  // Wipers sweep (also slowly wipes windshield mud!)
+  let wiperPhase = state.wiperPhase;
+  if (state.wipersOn) {
+    wiperPhase += dt * 5.5;
+    if (mudSpots > 0 && Math.sin(wiperPhase) > 0.95) {
+      mudSpots = Math.max(0, mudSpots - 1);
     }
   }
 
-  // Ramp launch check!
-  if (!isFlying && rampCooldown <= 0 && speed > 5.5) {
-    for (const ramp of RAMPS) {
-      if (distance2D(x, z, ramp.x, ramp.z) <= 3.6) {
-        isFlying = true;
-        vy = 11.5;
-        turboTimer = Math.max(turboTimer, 1.3);
-        rampCooldown = 1.6;
-        stars += 1;
-        lastEvent = { type: 'rampLaunch' };
-        break;
-      }
-    }
+  // Mud puddle splash on windshield
+  const atMud =
+    !state.isFlying &&
+    speed > 0.004 &&
+    circularProgressDiff(progress, ROAD_SPOTS.mud.progress) <= ROAD_SPOTS.mud.range;
+  if (atMud && mudSpots < 3) {
+    mudSpots = 3;
+    lastEvent = { type: 'mudSplat' };
   }
 
-  // Vertical spring / flight physics
-  if (isFlying) {
-    const altError = state.targetCruiseAlt - altitude;
-    vy += (altError * 5.2 - vy * 2.8) * dt;
-    altitude = Math.max(0.5, altitude + vy * dt);
-  } else if (altitude > 0) {
-    vy -= 26 * dt;
-    altitude += vy * dt;
-    if (altitude <= 0) {
-      altitude = 0;
-      vy = 0;
-      lastEvent = { type: 'landed' };
-    }
+  // Detect active interactive spot
+  const nearbyStop = findNearbyBusStop(progress);
+  let activeSpot: BusState['activeSpot'] = 'none';
+  if (nearbyStop) activeSpot = 'stop';
+  else if (!state.isFlying && circularProgressDiff(progress, ROAD_SPOTS.gas.progress) <= ROAD_SPOTS.gas.range) activeSpot = 'gas';
+  else if (!state.isFlying && !bridgeDown && circularProgressDiff(progress, ROAD_SPOTS.bridge.progress) <= ROAD_SPOTS.bridge.range + 0.01) activeSpot = 'bridge';
+  else if (!state.isFlying && circularProgressDiff(progress, ROAD_SPOTS.wash.progress) <= ROAD_SPOTS.wash.range) activeSpot = 'wash';
+  else if (!state.isFlying && circularProgressDiff(progress, ROAD_SPOTS.crosswalk.progress) <= ROAD_SPOTS.crosswalk.range) activeSpot = 'crosswalk';
+
+  if (activeSpot !== 'wash') {
+    washProgress = 0;
   }
 
-  // Duck Pond splash!
-  if (altitude < 1.5 && speed > 2.5 && inPondCooldown <= 0 && distance2D(x, z, POND_POS.x, POND_POS.z) <= POND_POS.radius) {
-    inPondCooldown = 1.4;
-    stars += 1;
-    lastEvent = { type: 'splash' };
-  }
-
-  // Sky Rings collection!
-  if (isFlying && altitude > 3.5) {
-    for (const ring of SKY_RINGS) {
-      if (!collectedRings.includes(ring.id) && distance2D(x, z, ring.x, ring.z) <= 4.6 && Math.abs(altitude - ring.y) <= 5.0) {
-        const nextCollected = [...collectedRings, ring.id];
-        collectedRings = nextCollected.length >= SKY_RINGS.length ? [] : nextCollected;
-        stars += 1;
-        lastEvent = { type: 'skyRing', ring };
-        break;
-      }
-    }
-  }
-
-  const targetBank = Math.max(-0.42, Math.min(0.42, -turnDelta * 0.45));
-  const turnBank = state.turnBank + (targetBank - state.turnBank) * Math.min(1, dt * 10);
-  const targetPitch = isFlying ? -vy * 0.035 : isTurbo ? -0.14 : 0;
-  const pitchTilt = state.pitchTilt + (targetPitch - state.pitchTilt) * Math.min(1, dt * 8);
+  const duckJumpingTimer = Math.max(0, state.duckJumpingTimer - dt);
 
   return {
     ...state,
-    x,
-    z,
-    vx,
-    vz,
-    heading,
+    progress,
+    laneOffset,
     speed,
-    turnBank,
-    pitchTilt,
     altitude,
-    vy,
-    isFlying,
-    turboTimer,
-    collectedRings,
-    stars,
-    inPondCooldown,
-    rampCooldown,
+    fuel,
+    mudSpots,
+    washProgress,
+    bridgeDown,
+    wiperPhase,
+    duckJumpingTimer,
+    activeSpot,
+    nearbyStop,
     lastEvent,
   };
 }
 
-export function toggleFly(state: StuntState): StuntState {
-  if (!state.isFlying) {
-    return {
-      ...state,
-      isFlying: true,
-      vy: 9.0,
-      targetCruiseAlt: 9.5,
-      lastEvent: { type: 'rampLaunch' },
-    };
+export function toggleBusDoors(state: BusState): BusState {
+  if (state.doorsOpen) {
+    return { ...state, doorsOpen: false, lastEvent: null };
   }
+
+  const stop = findNearbyBusStop(state.progress);
+  if (!stop) {
+    return { ...state, doorsOpen: true, speed: 0, autoDrive: false, lastEvent: null };
+  }
+
+  // Alight passengers whose target is this stop
+  const remaining = state.passengers.filter((p) => p.targetStopId !== stop.id);
+  const droppedCount = state.passengers.length - remaining.length;
+
+  // Board waiting passengers up to MAX_PASSENGERS
+  const waiting = state.waitingAtStops[stop.id] ?? [];
+  const spaceLeft = Math.max(0, MAX_PASSENGERS - remaining.length);
+  const boarding = waiting.slice(0, spaceLeft);
+  const leftoverWaiting = waiting.slice(spaceLeft);
+
+  let nextSeed = state.passengerSeed;
+  const refreshedWaiting: Passenger[] =
+    leftoverWaiting.length > 0
+      ? leftoverWaiting
+      : [
+          {
+            id: `w-${stop.id}-${nextSeed++}`,
+            animalEmoji: stop.animalEmoji,
+            targetStopId: pickNextTargetStop(stop.id, nextSeed),
+          },
+        ];
+
+  const nextPassengers = [...remaining, ...boarding];
+  const earned = droppedCount * 2 + boarding.length;
+
   return {
     ...state,
-    isFlying: false,
-    vy: -4.0,
-    lastEvent: null,
+    doorsOpen: true,
+    speed: 0,
+    autoDrive: false,
+    passengers: nextPassengers,
+    waitingAtStops: {
+      ...state.waitingAtStops,
+      [stop.id]: refreshedWaiting,
+    },
+    stars: state.stars + earned,
+    passengerSeed: nextSeed,
+    lastEvent: {
+      type: 'boarded',
+      stop,
+      droppedCount,
+      boardedCount: boarding.length,
+    },
   };
 }
 
-export function triggerTurbo(state: StuntState): StuntState {
+export function pumpFuel(state: BusState, amount = 25): BusState {
+  const nextFuel = Math.min(100, state.fuel + amount);
+  const reachedFull = state.fuel < 100 && nextFuel >= 100;
   return {
     ...state,
-    turboTimer: 1.8,
-    lastEvent: { type: 'turbo' },
+    fuel: nextFuel,
+    stars: state.stars + (reachedFull ? 1 : 0),
+    lastEvent: reachedFull ? { type: 'fueledFull' } : null,
   };
 }
 
-export function nudgeFlightHeight(state: StuntState, delta: number): StuntState {
-  if (!state.isFlying) return state;
+export function scrubCarWash(state: BusState, amount = 34): BusState {
+  const nextWash = Math.min(100, state.washProgress + amount);
+  const finished = nextWash >= 100;
   return {
     ...state,
-    targetCruiseAlt: Math.max(5.5, Math.min(15.5, state.targetCruiseAlt + delta)),
+    washProgress: finished ? 100 : nextWash,
+    mudSpots: finished ? 0 : Math.max(0, state.mudSpots - 1),
+    stars: state.stars + (finished ? 1 : 0),
+    lastEvent: finished ? { type: 'washedClean' } : null,
   };
 }
 
-export function triggerResetProps(state: StuntState): StuntState {
+export function lowerDrawbridge(state: BusState): BusState {
+  if (state.bridgeDown) return state;
   return {
     ...state,
-    resetCounter: state.resetCounter + 1,
+    bridgeDown: true,
+    stars: state.stars + 1,
+    lastEvent: { type: 'bridgeOpened' },
+  };
+}
+
+export function honkAtCrosswalk(state: BusState): BusState {
+  const nearCrosswalk = circularProgressDiff(state.progress, ROAD_SPOTS.crosswalk.progress) <= 0.05;
+  if (!nearCrosswalk) return state;
+  return {
+    ...state,
+    duckJumpingTimer: 1.5,
+    stars: state.stars + 1,
+    lastEvent: { type: 'duckHonked' },
   };
 }
