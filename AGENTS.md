@@ -6,9 +6,10 @@
 - 技术栈：React 19 + TypeScript + Vite 8 + Three.js + Tailwind CSS 4 + `vite-plugin-pwa` + Vitest + `oxlint`。
 
 ## 目录结构
-- `src/game/`：纯逻辑状态机、站点/路线数据与双语语音/音效引擎（可独立于 Three.js 单元测试）
-- `src/components/CityScene3D.tsx`：Three.js 3D 玩具沙盘渲染层（环线轨道、积木风地标、Q 版巴士/地铁切换、斑马线、雨雪/隧道光照）
-- `src/components/ControlHud.tsx`：面向低龄儿童的大图标触控操作台
+- `src/game/`：纯逻辑物理与事件状态机（自由驾驶、飞天模式、彩虹圆环、泥坑洗车、充电、灭火救援、吊桥道岔与双语语音音效）
+- `src/components/CityScene3D.tsx`：Three.js 3D 玩具沙盘渲染层（射线点击彩蛋、可撞飞纸箱/雪糕筒、4 种可换装车型+机翼、天气光照）
+- `src/components/VirtualJoystick.tsx`：跨鼠键与平板触控的虚拟方向摇杆
+- `src/components/ControlHud.tsx` & `src/components/GarageModal.tsx`：极简 3 大按钮触控台与车库换装弹窗
 - `public/icon.svg`：PWA 应用图标
 - `.github/workflows/deploy.yml`：推送 `main` 后自动执行 `test -> lint -> build -> SSH/tar 部署 dist/`
 

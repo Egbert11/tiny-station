@@ -44,7 +44,43 @@ export function playHorn(): void {
 export function playBoardChime(count: number): void {
   const notes = [523.25, 587.33, 659.25, 783.99, 880];
   const freq = notes[(Math.max(1, count) - 1) % notes.length];
-  playTone(freq, 0.2, 0, 'sine', 0.16);
+  playTone(freq, 0.22, 0, 'sine', 0.16);
+}
+
+export function playRocketLaunch(): void {
+  playTone(330, 0.12, 0, 'triangle', 0.14);
+  playTone(494, 0.14, 0.09, 'triangle', 0.15);
+  playTone(659, 0.16, 0.18, 'triangle', 0.15);
+  playTone(880, 0.28, 0.27, 'sine', 0.16);
+}
+
+export function playBoxCrash(): void {
+  playTone(190, 0.12, 0, 'square', 0.1);
+  playTone(130, 0.16, 0.06, 'triangle', 0.12);
+}
+
+export function playBubbleWash(): void {
+  const freqs = [523, 659, 784, 1046];
+  freqs.forEach((f, idx) => playTone(f, 0.12, idx * 0.07, 'sine', 0.12));
+}
+
+export function playWaterSpray(): void {
+  playTone(420, 0.14, 0, 'sine', 0.12);
+  playTone(560, 0.14, 0.08, 'sine', 0.12);
+  playTone(720, 0.18, 0.16, 'sine', 0.14);
+}
+
+export function playFireAlarm(): void {
+  playTone(620, 0.16, 0, 'triangle', 0.12);
+  playTone(460, 0.18, 0.16, 'triangle', 0.12);
+  playTone(620, 0.16, 0.34, 'triangle', 0.12);
+}
+
+export function playStarReward(): void {
+  playTone(523.25, 0.12, 0, 'sine', 0.14);
+  playTone(659.25, 0.12, 0.1, 'sine', 0.14);
+  playTone(783.99, 0.14, 0.2, 'sine', 0.15);
+  playTone(1046.5, 0.3, 0.3, 'sine', 0.16);
 }
 
 export function speakBilingual(zh: string, en: string): void {
@@ -53,11 +89,11 @@ export function speakBilingual(zh: string, en: string): void {
 
   const uZh = new SpeechSynthesisUtterance(zh);
   uZh.lang = 'zh-CN';
-  uZh.rate = 0.95;
+  uZh.rate = 0.96;
 
   const uEn = new SpeechSynthesisUtterance(en);
   uEn.lang = 'en-US';
-  uEn.rate = 0.9;
+  uEn.rate = 0.92;
 
   window.speechSynthesis.speak(uZh);
   window.speechSynthesis.speak(uEn);

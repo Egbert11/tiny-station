@@ -1,47 +1,84 @@
 import { describe, expect, it } from 'vitest';
-import { CROSSWALK_PROGRESS, MAX_PASSENGERS, STATIONS } from './stations.ts';
-import { createInitialTransitState, stepTransit, toggleDoors, toggleDriving } from './transitState.ts';
+import { SKY_RINGS, STATIONS, ZONES } from './stations.ts';
+import {
+  createInitialTransitState,
+  getContextAction,
+  stepTransit,
+  toggleFlyMode,
+  triggerContextAction,
+} from './transitState.ts';
 
-describe('transitState', () => {
-  it('starts at Zoo with 1 passenger and doors open', () => {
-    const state = createInitialTransitState();
-    expect(state.currentStationId).toBe('zoo');
-    expect(state.passengers).toHaveLength(1);
-    expect(state.doorsOpen).toBe(true);
+describe('transitState V2', () => {
+  it('moves freely with joystick input and resets auto-cruise', () => {
+    const start = { ...createInitialTransitState(), isAutoCruise: true };
+    const next = stepTransit(start, 0.25, { x: 1, y: 0 }, 0);
+    expect(next.isAutoCruise).toBe(false);
+    expect(next.x).toBeGreaterThan(start.x);
   });
 
-  it('closes doors automatically when starting to drive and advances progress', () => {
-    const initial = createInitialTransitState();
-    const driving = toggleDriving(initial);
-    expect(driving.isDriving).toBe(true);
-    expect(driving.doorsOpen).toBe(false);
-
-    const moved = stepTransit(driving, 0.5, 1);
-    expect(moved.progress).toBeGreaterThan(initial.progress);
-  });
-
-  it('boards passengers up to MAX_PASSENGERS and wraps cleanly', () => {
-    let state = createInitialTransitState();
-    state = toggleDoors(state); // close
-    for (let i = 0; i < MAX_PASSENGERS; i++) {
-      state = toggleDoors(state); // open & board
-      state = toggleDoors(state); // close
-    }
-    expect(state.passengers.length).toBeLessThanOrEqual(MAX_PASSENGERS);
-    expect(STATIONS.length).toBe(4);
-  });
-
-  it('stops automatically and awards a star when red light is on near crosswalk', () => {
-    const driving = {
+  it('launches into flying mode on rainbow ramp and collects sky rings', () => {
+    const nearRamp = {
       ...createInitialTransitState(),
-      isDriving: true,
-      doorsOpen: false,
-      progress: CROSSWALK_PROGRESS - 0.02,
-      speed: 0.036,
+      x: ZONES.ramp.x - 1,
+      z: ZONES.ramp.z,
+      speed: 8,
     };
-    const stepped = stepTransit(driving, 0.2, 12); // elapsed 12s -> red light
-    expect(stepped.trafficLightRed).toBe(true);
-    expect(stepped.yieldedToDuck).toBe(true);
-    expect(stepped.starsEarned).toBe(1);
+    const launched = stepTransit(nearRamp, 0.1, { x: 1, y: 0 }, 0);
+    expect(launched.isFlying).toBe(true);
+    expect(launched.lastEvent?.type).toBe('ramp');
+
+    const ring = SKY_RINGS[0];
+    const atRing = {
+      ...launched,
+      x: ring.x,
+      z: ring.z,
+      altitude: ring.y,
+    };
+    const collected = stepTransit(atRing, 0.05, { x: 0, y: 1 }, 0);
+    expect(collected.collectedRings).toContain(ring.id);
+    expect(collected.lastEvent?.type).toBe('ring');
+  });
+
+  it('gets muddy in mud puddle and cleans up in car wash', () => {
+    const atMud = {
+      ...createInitialTransitState(),
+      x: ZONES.mud.x,
+      z: ZONES.mud.z,
+    };
+    const muddy = stepTransit(atMud, 0.05, { x: 0, y: 0 }, 0);
+    expect(muddy.dirtLevel).toBe(1);
+
+    const atWash = {
+      ...muddy,
+      x: ZONES.carwash.x,
+      z: ZONES.carwash.z,
+    };
+    const clean = stepTransit(atWash, 0.05, { x: 0, y: 0 }, 0);
+    expect(clean.dirtLevel).toBe(0);
+    expect(clean.washEffectTimer).toBeGreaterThan(0);
+  });
+
+  it('provides context-sensitive actions for station boarding and fire rescue', () => {
+    const atFire = {
+      ...createInitialTransitState(),
+      x: ZONES.burningHouse.x,
+      z: ZONES.burningHouse.z,
+      fireActive: true,
+    };
+    expect(getContextAction(atFire).kind).toBe('water');
+    const saved = triggerContextAction(atFire);
+    expect(saved.fireActive).toBe(false);
+    expect(saved.starsEarned).toBe(2);
+
+    const atZoo = {
+      ...createInitialTransitState(),
+      x: STATIONS[0].x,
+      z: STATIONS[0].z,
+      fireActive: false,
+    };
+    expect(getContextAction(atZoo).kind).toBe('door');
+
+    const flying = toggleFlyMode(atZoo);
+    expect(flying.isFlying).toBe(true);
   });
 });
