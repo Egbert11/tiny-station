@@ -159,7 +159,7 @@ export function App() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-50">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-slate-50">
       {/* Top Navigation Header */}
       <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5 shadow-xs sm:px-6">
         <div className="flex items-center gap-2">

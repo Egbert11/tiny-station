@@ -36,7 +36,7 @@ export function TransitStage({
   const scrollOffset = (state.segmentProgress * 720) % 120;
 
   return (
-    <div className={`relative w-full flex-1 overflow-hidden bg-gradient-to-b ${bgGradient} transition-colors duration-500`}>
+    <div className={`relative flex w-full flex-1 flex-col justify-between overflow-hidden bg-gradient-to-b ${bgGradient} transition-colors duration-500`}>
       {/* Background Scenery / Tunnel Lights */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {env === 'underground' ? (
@@ -126,18 +126,18 @@ export function TransitStage({
       </div>
 
       {/* Bottom 2.5D Platform + Vehicle + Sliding Screen Doors */}
-      <div className="absolute inset-x-0 bottom-0 h-36 sm:h-44">
+      <div className="relative mt-auto h-28 w-full shrink-0 sm:h-40">
         {/* Track / Asphalt Floor */}
         <div
-          className={`absolute inset-x-0 bottom-0 h-12 border-t-4 ${
+          className={`absolute inset-x-0 bottom-0 h-8 border-t-4 sm:h-12 ${
             line.kind === 'metro' ? 'border-yellow-400 bg-slate-700' : 'border-slate-300 bg-slate-600'
           }`}
         />
 
         {/* Vehicle Body */}
-        <div className="relative mx-auto flex h-full max-w-2xl items-end justify-center px-4 pb-8">
+        <div className="relative mx-auto flex h-full max-w-2xl items-end justify-center px-4 pb-5 sm:pb-8">
           {line.kind === 'metro' ? (
-            <div className="relative flex h-28 w-full max-w-xl items-center justify-around overflow-hidden rounded-t-3xl border-4 border-slate-800 bg-slate-100 shadow-2xl sm:h-32">
+            <div className="relative flex h-24 w-full max-w-xl items-center justify-around overflow-hidden rounded-t-3xl border-4 border-slate-800 bg-slate-100 shadow-2xl sm:h-32">
               {/* Line Color Stripe */}
               <div style={{ backgroundColor: line.color }} className="absolute inset-x-0 top-0 h-4" />
               <div style={{ backgroundColor: line.color }} className="absolute inset-x-0 bottom-0 h-3" />
