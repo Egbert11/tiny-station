@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CityScene3D } from './components/CityScene3D.tsx';
 import { DashboardHud } from './components/DashboardHud.tsx';
 import {
@@ -12,6 +12,7 @@ import {
   playFuelGlug,
   playMudSplat,
   playRocketFly,
+  setBusRadioPlaying,
   speakBilingual,
 } from './game/sound.ts';
 import {
@@ -65,6 +66,7 @@ function playBusAudio(ev: BusEvent): void {
 
 export function App() {
   const [state, setState] = useState<BusState>(() => createInitialBusState());
+  const [radioOn, setRadioOn] = useState(false);
 
   useEffect(() => {
     if (state.lastEvent) {
@@ -72,7 +74,10 @@ export function App() {
     }
   }, [state.lastEvent]);
 
-  // Keyboard shortcuts for desktop testing (W/Up = gas, S/Down = brake, A/D = steer, Space = door)
+  useEffect(() => {
+    return () => setBusRadioPlaying(false);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'ArrowUp' || e.code === 'KeyW') setState((p) => ({ ...p, throttle: 1, autoDrive: false }));
@@ -148,6 +153,14 @@ export function App() {
     setState((prev) => ({ ...prev, headlightsOn: !prev.headlightsOn }));
   };
 
+  const handleToggleRadio = () => {
+    setRadioOn((prev) => {
+      const next = !prev;
+      setBusRadioPlaying(next);
+      return next;
+    });
+  };
+
   const handleCycleWeather = () => {
     playDoorChime();
     setState((prev) => {
@@ -173,25 +186,26 @@ export function App() {
     });
   };
 
-  const handlePumpFuel = () => {
+  const handlePumpFuel = useCallback((amount: number) => {
     playFuelGlug();
-    setState((prev) => pumpFuel(prev, 25));
-  };
+    setState((prev) => pumpFuel(prev, amount));
+  }, []);
 
-  const handleScrubWash = () => {
+  const handleScrubWash = useCallback((amount: number) => {
     playBubbleScrub();
-    setState((prev) => scrubCarWash(prev, 34));
-  };
+    setState((prev) => scrubCarWash(prev, amount));
+  }, []);
 
-  const handleLowerBridge = () => {
+  const handleLowerBridge = useCallback(() => {
     setState((prev) => lowerDrawbridge(prev));
-  };
+  }, []);
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-sky-200">
       <CityScene3D state={state} />
       <DashboardHud
         state={state}
+        radioOn={radioOn}
         onSteerChange={handleSteerChange}
         onHonk={handleHonk}
         onPedalChange={handlePedalChange}
@@ -199,6 +213,7 @@ export function App() {
         onToggleDoors={handleToggleDoors}
         onToggleWipers={handleToggleWipers}
         onToggleLights={handleToggleLights}
+        onToggleRadio={handleToggleRadio}
         onCycleWeather={handleCycleWeather}
         onToggleFly={handleToggleFly}
         onPumpFuel={handlePumpFuel}

@@ -6,10 +6,12 @@
 - 技术栈：React 19 + TypeScript + Vite 8 + Three.js + Tailwind CSS 4 + `vite-plugin-pwa` + Vitest + `oxlint`。
 
 ## 目录结构
-- `src/game/`：巴士环线驾驶物理、乘客上下车与目的地系统、加油/洗车/吊桥/斑马线事件状态机及合成音效
-- `src/components/CityScene3D.tsx`：Three.js 驾驶室第一视角 3D 场景（环镇公路、4 座公交站、加油站、跨河升降吊桥、旋转毛刷洗车房、斑马线小鸭与 3D 双雨刮）
+- `public/models/`：Kenney CC0 卡通 3D `.glb` 模型与配套 `Textures/colormap.png`（动物乘客、车辆、小镇建筑、路灯与树木）
+- `src/game/`：巴士环线驾驶物理、乘客上下车与目的地系统、加油/洗车/吊桥/斑马线事件状态机及合成音效/收音机旋律
+- `src/components/CityScene3D.tsx`：Three.js 驾驶室第一视角 3D 场景（加载真实 `.glb` 动物与建筑、旋转毛刷洗车房、跨河升降吊桥、3D 双雨刮）
 - `src/components/SteeringWheel.tsx`：可拖拽旋转方向盘 + 中心熊猫鸣笛键
-- `src/components/DashboardHud.tsx`：拟物巴士仪表盘、后视镜乘客席与加油/洗车/吊桥互动浮层
+- `src/components/GasPumpOverlay.tsx` / `FoamWashCanvas.tsx` / `BridgeLeverOverlay.tsx`：近景手势拖拽加油枪、屏幕手擦泡泡洗车、下拉式吊桥拉杆
+- `src/components/DashboardHud.tsx`：拟物巴士仪表盘与后视镜乘客席
 - `public/icon.svg`：PWA 应用图标
 - `.github/workflows/deploy.yml`：推送 `main` 后自动执行 `test -> lint -> build -> SSH/tar 部署 dist/`
 

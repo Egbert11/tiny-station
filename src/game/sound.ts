@@ -1,4 +1,5 @@
 let audioCtx: AudioContext | null = null;
+let radioIntervalId: number | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -65,11 +66,11 @@ export function playDropoffFanfare(): void {
 }
 
 export function playFuelGlug(): void {
-  playTone(260, 0.12, 0, 'sine', 0.14, 420);
+  playTone(250 + Math.random() * 80, 0.11, 0, 'sine', 0.12, 430);
 }
 
 export function playBubbleScrub(): void {
-  playTone(480, 0.1, 0, 'sine', 0.12, 740);
+  playTone(540 + Math.random() * 240, 0.08, 0, 'sine', 0.09, 860);
 }
 
 export function playMudSplat(): void {
@@ -87,6 +88,26 @@ export function playDuckQuack(): void {
 
 export function playRocketFly(): void {
   playTone(300, 0.4, 0, 'triangle', 0.14, 880);
+}
+
+const MELODY_NOTES = [261.63, 261.63, 392.0, 392.0, 440.0, 440.0, 392.0, 0, 349.23, 349.23, 329.63, 329.63, 293.66, 293.66, 261.63, 0];
+
+export function setBusRadioPlaying(playing: boolean): void {
+  if (typeof window === 'undefined') return;
+  if (radioIntervalId !== null) {
+    window.clearInterval(radioIntervalId);
+    radioIntervalId = null;
+  }
+  if (!playing) return;
+
+  let step = 0;
+  radioIntervalId = window.setInterval(() => {
+    const note = MELODY_NOTES[step % MELODY_NOTES.length];
+    step += 1;
+    if (note > 0) {
+      playTone(note, 0.22, 0, 'triangle', 0.06);
+    }
+  }, 320);
 }
 
 export function speakBilingual(zh: string, en: string): void {

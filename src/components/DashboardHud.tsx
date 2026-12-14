@@ -1,10 +1,14 @@
-import { CloudRain, DoorOpen, Fuel, Lightbulb, Moon, Rocket, Sun } from 'lucide-react';
+import { CloudRain, DoorOpen, Lightbulb, Moon, Radio, Rocket, Sun } from 'lucide-react';
 import { BUS_STOPS, MAX_PASSENGERS } from '../game/stations.ts';
 import type { BusState, WeatherMode } from '../game/transitState.ts';
+import { BridgeLeverOverlay } from './BridgeLeverOverlay.tsx';
+import { FoamWashCanvas } from './FoamWashCanvas.tsx';
+import { GasPumpOverlay } from './GasPumpOverlay.tsx';
 import { SteeringWheel } from './SteeringWheel.tsx';
 
 interface DashboardHudProps {
   state: BusState;
+  radioOn: boolean;
   onSteerChange: (steer: number) => void;
   onHonk: () => void;
   onPedalChange: (throttle: number) => void;
@@ -12,10 +16,11 @@ interface DashboardHudProps {
   onToggleDoors: () => void;
   onToggleWipers: () => void;
   onToggleLights: () => void;
+  onToggleRadio: () => void;
   onCycleWeather: () => void;
   onToggleFly: () => void;
-  onPumpFuel: () => void;
-  onScrubWash: () => void;
+  onPumpFuel: (amount: number) => void;
+  onScrubWash: (amount: number) => void;
   onLowerBridge: () => void;
 }
 
@@ -27,6 +32,7 @@ const WEATHER_ICON: Record<WeatherMode, typeof Sun> = {
 
 export function DashboardHud({
   state,
+  radioOn,
   onSteerChange,
   onHonk,
   onPedalChange,
@@ -34,6 +40,7 @@ export function DashboardHud({
   onToggleDoors,
   onToggleWipers,
   onToggleLights,
+  onToggleRadio,
   onCycleWeather,
   onToggleFly,
   onPumpFuel,
@@ -42,12 +49,12 @@ export function DashboardHud({
 }: DashboardHudProps) {
   const WeatherIcon = WEATHER_ICON[state.weather];
   const fuelNeedleDeg = -70 + (state.fuel / 100) * 140;
+  const showWashOverlay = state.activeSpot === 'wash' && (state.mudSpots > 0 || state.washProgress < 100);
 
   return (
     <div className="pointer-events-none fixed inset-0 flex flex-col justify-between">
-      {/* Windshield Overlay: Mud Spots + Top Rearview Mirror */}
+      {/* Windshield Interactive Area */}
       <div className="relative flex-1 overflow-hidden p-3 sm:p-5">
-        {/* Mud splats on windshield */}
         {state.mudSpots >= 1 && (
           <div className="pointer-events-none absolute left-[18%] top-[28%] h-24 w-28 rounded-full bg-amber-900/75 blur-[1px]" />
         )}
@@ -58,14 +65,15 @@ export function DashboardHud({
           <div className="pointer-events-none absolute left-[46%] top-[44%] h-24 w-28 rounded-full bg-amber-900/80 blur-[1px]" />
         )}
 
-        {/* Top Rearview Mirror + Nearby Stop Sign */}
-        <div className="flex items-start justify-between gap-2">
+        {showWashOverlay && <FoamWashCanvas onScrubProgress={onScrubWash} />}
+
+        {/* Top Rearview Mirror & Star Badge */}
+        <div className="relative z-20 flex items-start justify-between gap-2">
           <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 shadow-lg">
             <span className="text-xl">⭐</span>
             <span className="text-xl font-black text-amber-500">{state.stars}</span>
           </div>
 
-          {/* Bus Rearview Mirror showing Passengers & Target Icons */}
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border-4 border-slate-700 bg-sky-50/95 px-4 py-1.5 shadow-xl">
             {Array.from({ length: MAX_PASSENGERS }).map((_, i) => {
               const p = state.passengers[i];
@@ -97,51 +105,32 @@ export function DashboardHud({
           )}
         </div>
 
-        {/* Center Interactive Spot Popups (Gas, Wash, Bridge) */}
-        <div className="mt-6 flex items-center justify-center">
+        {/* Interactive Close-Up Toy Mechanics */}
+        <div className="relative z-20 mt-4 flex items-center justify-center">
           {state.activeSpot === 'gas' && state.fuel < 99 && (
-            <button
-              type="button"
-              onClick={onPumpFuel}
-              className="pointer-events-auto flex animate-bounce flex-col items-center gap-1 rounded-3xl bg-rose-500 px-7 py-4 text-white shadow-2xl ring-4 ring-white active:scale-95"
-            >
-              <Fuel className="h-12 w-12" />
-              <span className="text-lg font-black">点我加油 {Math.round(state.fuel)}%</span>
-            </button>
-          )}
-
-          {state.activeSpot === 'wash' && (state.mudSpots > 0 || state.washProgress < 100) && (
-            <button
-              type="button"
-              onClick={onScrubWash}
-              className="pointer-events-auto flex animate-bounce flex-col items-center gap-1 rounded-3xl bg-sky-500 px-7 py-4 text-white shadow-2xl ring-4 ring-white active:scale-95"
-            >
-              <span className="text-4xl">🫧</span>
-              <span className="text-lg font-black">搓泡泡洗车 {Math.round(state.washProgress)}%</span>
-            </button>
+            <GasPumpOverlay fuel={state.fuel} onPumpTick={onPumpFuel} />
           )}
 
           {state.activeSpot === 'bridge' && !state.bridgeDown && (
-            <button
-              type="button"
-              onClick={onLowerBridge}
-              className="pointer-events-auto flex animate-bounce flex-col items-center gap-1 rounded-3xl bg-amber-400 px-7 py-4 text-slate-900 shadow-2xl ring-4 ring-white active:scale-95"
-            >
-              <span className="text-4xl">🌉</span>
-              <span className="text-lg font-black">放下吊桥</span>
-            </button>
+            <BridgeLeverOverlay onLowered={onLowerBridge} />
           )}
         </div>
+
+        {/* Boarding Door Visual Preview */}
+        {state.doorsOpen && state.nearbyStop && (
+          <div className="pointer-events-none absolute bottom-3 right-6 z-20 flex items-center gap-2 rounded-2xl bg-white/95 px-4 py-2 shadow-xl ring-4 ring-emerald-400">
+            <span className="animate-bounce text-3xl">{state.nearbyStop.animalEmoji}</span>
+            <span className="text-base font-black text-emerald-600">上车啦！</span>
+          </div>
+        )}
       </div>
 
       {/* Bottom Skeuomorphic Toy Bus Dashboard */}
-      <div className="pointer-events-auto flex items-center justify-between gap-2 border-t-8 border-amber-500 bg-amber-400 px-3 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.25)] sm:px-8 sm:py-4">
-        {/* Left: Steering Wheel */}
+      <div className="pointer-events-auto relative z-30 flex items-center justify-between gap-2 border-t-8 border-amber-500 bg-amber-400 px-3 py-3 shadow-[0_-10px_30px_rgba(0,0,0,0.25)] sm:px-8 sm:py-4">
         <SteeringWheel onSteerChange={onSteerChange} onHonk={onHonk} />
 
-        {/* Center: Fuel Gauge + Toy Switches */}
+        {/* Center Fuel Gauge + 5 Tactile Switches */}
         <div className="flex flex-col items-center gap-2">
-          {/* Fuel Gauge Dial */}
           <div className="relative flex h-14 w-28 items-end justify-center overflow-hidden rounded-t-full border-4 border-slate-800 bg-white shadow-inner sm:h-16 sm:w-32">
             <div className="absolute left-2 bottom-1 text-xs font-black text-rose-500">E</div>
             <div className="absolute right-2 bottom-1 text-xs font-black text-emerald-600">F</div>
@@ -152,13 +141,12 @@ export function DashboardHud({
             <div className="absolute -bottom-2 h-4 w-4 rounded-full bg-slate-800" />
           </div>
 
-          {/* 4 Toy Toggle Switches */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={onToggleWipers}
               aria-label="雨刮器"
-              className={`flex h-12 w-12 items-center justify-center rounded-2xl text-xl shadow-md ring-2 ring-slate-800 active:scale-90 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-2xl text-xl shadow-md ring-2 ring-slate-800 active:scale-90 sm:h-12 sm:w-12 ${
                 state.wipersOn ? 'bg-sky-400 text-white' : 'bg-white text-slate-700'
               }`}
             >
@@ -168,34 +156,44 @@ export function DashboardHud({
               type="button"
               onClick={onToggleLights}
               aria-label="车灯"
-              className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-md ring-2 ring-slate-800 active:scale-90 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-md ring-2 ring-slate-800 active:scale-90 sm:h-12 sm:w-12 ${
                 state.headlightsOn ? 'bg-yellow-300 text-slate-900' : 'bg-white text-slate-700'
               }`}
             >
-              <Lightbulb className="h-6 w-6" />
+              <Lightbulb className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleRadio}
+              aria-label="收音机"
+              className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-md ring-2 ring-slate-800 active:scale-90 sm:h-12 sm:w-12 ${
+                radioOn ? 'bg-pink-500 text-white' : 'bg-white text-pink-600'
+              }`}
+            >
+              <Radio className="h-5 w-5" />
             </button>
             <button
               type="button"
               onClick={onCycleWeather}
               aria-label="天气"
-              className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-md ring-2 ring-slate-800 active:scale-90"
+              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-md ring-2 ring-slate-800 active:scale-90 sm:h-12 sm:w-12"
             >
-              <WeatherIcon className="h-6 w-6" />
+              <WeatherIcon className="h-5 w-5" />
             </button>
             <button
               type="button"
               onClick={onToggleFly}
               aria-label="飞天"
-              className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-md ring-2 ring-slate-800 active:scale-90 ${
+              className={`flex h-11 w-11 items-center justify-center rounded-2xl shadow-md ring-2 ring-slate-800 active:scale-90 sm:h-12 sm:w-12 ${
                 state.isFlying ? 'bg-indigo-600 text-white' : 'bg-white text-sky-600'
               }`}
             >
-              <Rocket className="h-6 w-6" />
+              <Rocket className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Right: Door Lever + Gas/Brake Pedals */}
+        {/* Right Door Lever + Gas/Brake */}
         <div className="flex items-center gap-2.5 sm:gap-4">
           <button
             type="button"
