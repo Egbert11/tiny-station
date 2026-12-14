@@ -1,158 +1,124 @@
-export interface StationInfo {
-  id: 'zoo' | 'hospital' | 'fire' | 'park';
-  nameZh: string;
-  nameEn: string;
-  emoji: string;
-  animalEmoji: string;
+export interface RampInfo {
+  id: string;
+  x: number;
+  z: number;
+  heading: number;
   color: string;
-  x: number;
-  z: number;
-  progress: number;
-}
-
-export interface ZonePoint {
-  id: 'mud' | 'carwash' | 'charger' | 'burningHouse' | 'bridge' | 'ramp' | 'crosswalk' | 'switch';
-  nameZh: string;
-  nameEn: string;
-  emoji: string;
-  x: number;
-  z: number;
-  radius: number;
 }
 
 export interface SkyRingInfo {
   id: number;
-  numberZh: string;
-  numberEn: string;
   colorZh: string;
   colorEn: string;
   colorHex: string;
   x: number;
   y: number;
   z: number;
+  heading: number;
 }
 
-export interface DestructibleProp {
+export interface ToyPropSpec {
   id: string;
-  kind: 'box' | 'cone' | 'leaves';
+  kind: 'pin' | 'cube' | 'balloon';
   x: number;
+  y: number;
   z: number;
+  color: string;
 }
 
-export const STATIONS: readonly StationInfo[] = [
-  {
-    id: 'zoo',
-    nameZh: '动物园',
-    nameEn: 'Zoo',
-    emoji: '🦁',
-    animalEmoji: '🐼',
-    color: '#f59e0b',
-    x: 0,
-    z: -24,
-    progress: 0.0,
-  },
-  {
-    id: 'hospital',
-    nameZh: '医院',
-    nameEn: 'Hospital',
-    emoji: '🏥',
-    animalEmoji: '🐰',
-    color: '#3b82f6',
-    x: 24,
-    z: 0,
-    progress: 0.25,
-  },
-  {
-    id: 'fire',
-    nameZh: '消防局',
-    nameEn: 'Fire Station',
-    emoji: '🚒',
-    animalEmoji: '🐻',
-    color: '#ef4444',
-    x: 0,
-    z: 24,
-    progress: 0.5,
-  },
-  {
-    id: 'park',
-    nameZh: '公园',
-    nameEn: 'Park',
-    emoji: '🌳',
-    animalEmoji: '🦊',
-    color: '#10b981',
-    x: -24,
-    z: 0,
-    progress: 0.75,
-  },
-] as const;
+export const WORLD_RADIUS = 68;
+export const POND_POS = { x: -20, z: 18, radius: 6.5 } as const;
 
-export const ZONES: Record<ZonePoint['id'], ZonePoint> = {
-  mud: { id: 'mud', nameZh: '泥巴坑', nameEn: 'Mud Puddle', emoji: '💩', x: 17, z: -17, radius: 3.4 },
-  carwash: { id: 'carwash', nameZh: '泡泡洗车房', nameEn: 'Car Wash', emoji: '🫧', x: 17, z: 17, radius: 4.0 },
-  charger: { id: 'charger', nameZh: '闪电充电站', nameEn: 'Charger', emoji: '⚡', x: -17, z: -17, radius: 3.8 },
-  burningHouse: { id: 'burningHouse', nameZh: '着火小屋', nameEn: 'Rescue House', emoji: '🔥', x: -15, z: 16, radius: 4.5 },
-  bridge: { id: 'bridge', nameZh: '跨河吊桥', nameEn: 'Drawbridge', emoji: '🌉', x: 18, z: 8, radius: 4.2 },
-  ramp: { id: 'ramp', nameZh: '彩虹跳台', nameEn: 'Rainbow Ramp', emoji: '🌈', x: -10, z: -22, radius: 3.2 },
-  crosswalk: { id: 'crosswalk', nameZh: '斑马线', nameEn: 'Crosswalk', emoji: '🦆', x: 9, z: 22, radius: 3.6 },
-  switch: { id: 'switch', nameZh: '轨道道岔', nameEn: 'Track Switch', emoji: '🔀', x: -8, z: 4, radius: 3.5 },
-};
+export const RAMPS: readonly RampInfo[] = [
+  { id: 'ramp-north', x: 0, z: -26, heading: Math.PI / 2, color: '#f43f5e' },
+  { id: 'ramp-east', x: 28, z: 6, heading: Math.PI, color: '#8b5cf6' },
+  { id: 'ramp-west', x: -28, z: -8, heading: 0, color: '#0ea5e9' },
+];
 
 export const SKY_RINGS: readonly SkyRingInfo[] = [
-  { id: 1, numberZh: '一', numberEn: 'One', colorZh: '红色', colorEn: 'Red', colorHex: '#ef4444', x: 10, y: 7.5, z: -18 },
-  { id: 2, numberZh: '二', numberEn: 'Two', colorZh: '黄色', colorEn: 'Yellow', colorHex: '#facc15', x: 20, y: 8.5, z: 0 },
-  { id: 3, numberZh: '三', numberEn: 'Three', colorZh: '蓝色', colorEn: 'Blue', colorHex: '#38bdf8', x: 6, y: 7.8, z: 19 },
-  { id: 4, numberZh: '四', numberEn: 'Four', colorZh: '绿色', colorEn: 'Green', colorHex: '#22c55e', x: -18, y: 8.5, z: 8 },
-  { id: 5, numberZh: '五', numberEn: 'Five', colorZh: '紫色', colorEn: 'Purple', colorHex: '#a855f7', x: -15, y: 7.5, z: -14 },
+  { id: 1, colorZh: '红色', colorEn: 'Red', colorHex: '#ef4444', x: 14, y: 9.5, z: -26, heading: Math.PI / 2 },
+  { id: 2, colorZh: '黄色', colorEn: 'Yellow', colorHex: '#facc15', x: 26, y: 11, z: -18, heading: 0.7 },
+  { id: 3, colorZh: '蓝色', colorEn: 'Blue', colorHex: '#38bdf8', x: 28, y: 9.5, z: 22, heading: Math.PI },
+  { id: 4, colorZh: '绿色', colorEn: 'Green', colorHex: '#22c55e', x: -8, y: 10.5, z: 28, heading: -Math.PI / 2 },
+  { id: 5, colorZh: '紫色', colorEn: 'Purple', colorHex: '#a855f7', x: -28, y: 9.5, z: 6, heading: 0 },
 ];
 
-export const DESTRUCTIBLE_PROPS: readonly DestructibleProp[] = [
-  { id: 'box-1', kind: 'box', x: 11, z: -20 },
-  { id: 'box-2', kind: 'box', x: 12.2, z: -19.2 },
-  { id: 'cone-1', kind: 'cone', x: 22, z: -9 },
-  { id: 'cone-2', kind: 'cone', x: 22, z: -6 },
-  { id: 'leaves-1', kind: 'leaves', x: -21, z: 9 },
-  { id: 'leaves-2', kind: 'leaves', x: -19, z: 12 },
-  { id: 'box-3', kind: 'box', x: -7, z: 22 },
-  { id: 'cone-3', kind: 'cone', x: 6, z: -10 },
-];
+export function buildToyProps(): ToyPropSpec[] {
+  const props: ToyPropSpec[] = [];
+  const colors = ['#f43f5e', '#f59e0b', '#38bdf8', '#22c55e', '#a855f7'];
+
+  // Bowling pin triangle on East straightaway
+  let idx = 0;
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col <= row; col++) {
+      props.push({
+        id: `pin-${idx++}`,
+        kind: 'pin',
+        x: 28 + (col - row * 0.5) * 1.6,
+        y: 0.9,
+        z: -12 - row * 1.7,
+        color: '#ffffff',
+      });
+    }
+  }
+
+  // Pastel Cube Tower near South Plaza
+  for (let layer = 0; layer < 3; layer++) {
+    for (let k = 0; k < 3 - layer; k++) {
+      props.push({
+        id: `cube-${layer}-${k}`,
+        kind: 'cube',
+        x: -2 + (k - (2 - layer) * 0.5) * 2.1,
+        y: 1.0 + layer * 1.9,
+        z: 26,
+        color: colors[(layer + k) % colors.length],
+      });
+    }
+  }
+
+  // Second Cube Wall near North-West
+  for (let k = 0; k < 4; k++) {
+    props.push({
+      id: `wall-${k}`,
+      kind: 'cube',
+      x: -16 + k * 2.1,
+      y: 1.0,
+      z: -24,
+      color: colors[k % colors.length],
+    });
+  }
+
+  // Giant Floating Toy Balloons along road
+  const balloonSpot: [number, number][] = [
+    [16, 16],
+    [19, 14],
+    [-14, 4],
+    [-18, 0],
+    [8, -8],
+    [11, -11],
+  ];
+  balloonSpot.forEach(([bx, bz], i) => {
+    props.push({
+      id: `balloon-${i}`,
+      kind: 'balloon',
+      x: bx,
+      y: 2.2,
+      z: bz,
+      color: colors[i % colors.length],
+    });
+  });
+
+  return props;
+}
 
 export const PAINT_COLORS = [
   { id: 'amber', nameZh: '阳光黄', nameEn: 'Yellow', hex: '#f59e0b' },
   { id: 'sky', nameZh: '天空蓝', nameEn: 'Blue', hex: '#0ea5e9' },
   { id: 'rose', nameZh: '草莓粉', nameEn: 'Pink', hex: '#f43f5e' },
-  { id: 'emerald', nameZh: '森林绿', nameEn: 'Green', hex: '#10b981' },
+  { id: 'emerald', nameZh: '青草绿', nameEn: 'Green', hex: '#10b981' },
   { id: 'violet', nameZh: '葡萄紫', nameEn: 'Purple', hex: '#8b5cf6' },
 ] as const;
 
-export const MAX_PASSENGERS = 5;
-export const WORLD_BOUNDARY = 34;
-
 export function distance2D(ax: number, az: number, bx: number, bz: number): number {
   return Math.hypot(ax - bx, az - bz);
-}
-
-export function findNearestStationByPos(x: number, z: number, threshold = 4.6): StationInfo | null {
-  let closest: StationInfo | null = null;
-  let minDist = threshold;
-  for (const s of STATIONS) {
-    const d = distance2D(x, z, s.x, s.z);
-    if (d <= minDist) {
-      minDist = d;
-      closest = s;
-    }
-  }
-  return closest;
-}
-
-export function sampleLoopPoint(progress: number, useShortcutBranch = false): { x: number; z: number; heading: number } {
-  const t = ((progress % 1) + 1) % 1;
-  const theta = t * Math.PI * 2;
-  const rx = useShortcutBranch ? 18 : 24;
-  const rz = useShortcutBranch ? 18 : 24;
-  const x = Math.sin(theta) * rx;
-  const z = -Math.cos(theta) * rz;
-  const dx = Math.cos(theta) * rx;
-  const dz = Math.sin(theta) * rz;
-  const heading = Math.atan2(dx, dz);
-  return { x, z, heading };
 }

@@ -13,7 +13,14 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-function playTone(freq: number, duration: number, delay = 0, type: OscillatorType = 'sine', gainLevel = 0.14): void {
+function playTone(
+  freq: number,
+  duration: number,
+  delay = 0,
+  type: OscillatorType = 'sine',
+  gainLevel = 0.14,
+  slideToFreq?: number,
+): void {
   const ctx = getAudioContext();
   if (!ctx) return;
 
@@ -22,6 +29,9 @@ function playTone(freq: number, duration: number, delay = 0, type: OscillatorTyp
   const gain = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
+  if (slideToFreq) {
+    osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration);
+  }
   gain.gain.setValueAtTime(0.001, now);
   gain.gain.exponentialRampToValueAtTime(gainLevel, now + 0.02);
   gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
@@ -31,69 +41,62 @@ function playTone(freq: number, duration: number, delay = 0, type: OscillatorTyp
   osc.stop(now + duration + 0.02);
 }
 
-export function playDingDong(): void {
-  playTone(659.25, 0.22, 0, 'sine', 0.16);
-  playTone(523.25, 0.35, 0.2, 'sine', 0.16);
-}
-
 export function playHorn(): void {
-  playTone(349.23, 0.14, 0, 'triangle', 0.15);
-  playTone(440, 0.22, 0.16, 'triangle', 0.15);
+  playTone(349.23, 0.12, 0, 'triangle', 0.16);
+  playTone(466.16, 0.22, 0.13, 'triangle', 0.16);
 }
 
-export function playBoardChime(count: number): void {
-  const notes = [523.25, 587.33, 659.25, 783.99, 880];
-  const freq = notes[(Math.max(1, count) - 1) % notes.length];
-  playTone(freq, 0.22, 0, 'sine', 0.16);
+export function playTurboBoost(): void {
+  playTone(220, 0.35, 0, 'sawtooth', 0.1, 660);
+  playTone(440, 0.35, 0.05, 'triangle', 0.12, 880);
 }
 
 export function playRocketLaunch(): void {
-  playTone(330, 0.12, 0, 'triangle', 0.14);
-  playTone(494, 0.14, 0.09, 'triangle', 0.15);
-  playTone(659, 0.16, 0.18, 'triangle', 0.15);
-  playTone(880, 0.28, 0.27, 'sine', 0.16);
+  playTone(280, 0.42, 0, 'triangle', 0.15, 920);
+  playTone(523.25, 0.18, 0.12, 'sine', 0.14);
+  playTone(783.99, 0.24, 0.24, 'sine', 0.15);
 }
 
-export function playBoxCrash(): void {
-  playTone(190, 0.12, 0, 'square', 0.1);
-  playTone(130, 0.16, 0.06, 'triangle', 0.12);
+export function playLandBounce(): void {
+  playTone(180, 0.16, 0, 'sine', 0.16, 95);
+  playTone(260, 0.12, 0.09, 'sine', 0.12, 340);
 }
 
-export function playBubbleWash(): void {
-  const freqs = [523, 659, 784, 1046];
-  freqs.forEach((f, idx) => playTone(f, 0.12, idx * 0.07, 'sine', 0.12));
+export function playToyCrash(): void {
+  playTone(240, 0.14, 0, 'triangle', 0.16, 480);
+  playTone(160, 0.18, 0.05, 'square', 0.08, 90);
 }
 
-export function playWaterSpray(): void {
-  playTone(420, 0.14, 0, 'sine', 0.12);
-  playTone(560, 0.14, 0.08, 'sine', 0.12);
-  playTone(720, 0.18, 0.16, 'sine', 0.14);
+export function playWaterSplash(): void {
+  playTone(520, 0.12, 0, 'sine', 0.12, 260);
+  playTone(680, 0.14, 0.05, 'sine', 0.12, 340);
+  playTone(840, 0.16, 0.1, 'sine', 0.1, 420);
 }
 
-export function playFireAlarm(): void {
-  playTone(620, 0.16, 0, 'triangle', 0.12);
-  playTone(460, 0.18, 0.16, 'triangle', 0.12);
-  playTone(620, 0.16, 0.34, 'triangle', 0.12);
+export function playStarRing(ringId: number): void {
+  const base = 440 + ringId * 75;
+  playTone(base, 0.14, 0, 'sine', 0.15);
+  playTone(base * 1.25, 0.16, 0.09, 'sine', 0.15);
+  playTone(base * 1.5, 0.24, 0.18, 'sine', 0.16);
 }
 
-export function playStarReward(): void {
-  playTone(523.25, 0.12, 0, 'sine', 0.14);
-  playTone(659.25, 0.12, 0.1, 'sine', 0.14);
-  playTone(783.99, 0.14, 0.2, 'sine', 0.15);
-  playTone(1046.5, 0.3, 0.3, 'sine', 0.16);
+export function playResetPop(): void {
+  playTone(392, 0.1, 0, 'sine', 0.14);
+  playTone(523.25, 0.1, 0.07, 'sine', 0.14);
+  playTone(659.25, 0.16, 0.14, 'sine', 0.15);
 }
 
-export function speakBilingual(zh: string, en: string): void {
+export function speakShortWord(zh: string, en: string): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
 
   const uZh = new SpeechSynthesisUtterance(zh);
   uZh.lang = 'zh-CN';
-  uZh.rate = 0.96;
+  uZh.rate = 1.0;
 
   const uEn = new SpeechSynthesisUtterance(en);
   uEn.lang = 'en-US';
-  uEn.rate = 0.92;
+  uEn.rate = 0.95;
 
   window.speechSynthesis.speak(uZh);
   window.speechSynthesis.speak(uEn);

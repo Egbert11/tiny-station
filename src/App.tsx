@@ -1,80 +1,67 @@
 import { useEffect, useRef, useState } from 'react';
-import { CityScene3D, type EasterEggKind } from './components/CityScene3D.tsx';
+import { CityScene3D } from './components/CityScene3D.tsx';
 import { ControlHud } from './components/ControlHud.tsx';
 import { GarageModal } from './components/GarageModal.tsx';
 import {
-  playBoardChime,
-  playBoxCrash,
-  playBubbleWash,
-  playDingDong,
-  playFireAlarm,
   playHorn,
+  playLandBounce,
+  playResetPop,
   playRocketLaunch,
-  playStarReward,
-  playWaterSpray,
-  speakBilingual,
+  playStarRing,
+  playToyCrash,
+  playTurboBoost,
+  playWaterSplash,
+  speakShortWord,
 } from './game/sound.ts';
-import { STATIONS } from './game/stations.ts';
 import {
-  createInitialTransitState,
-  getContextAction,
-  nudgeAltitude,
-  stepTransit,
-  toggleFlyMode,
-  triggerContextAction,
-  type GameFeedbackEvent,
+  createInitialStuntState,
+  nudgeFlightHeight,
+  stepStunt,
+  toggleFly,
+  triggerResetProps,
+  triggerTurbo,
   type JoystickInput,
-  type TransitState,
+  type StuntEvent,
+  type StuntState,
   type VehicleMode,
-  type WeatherMode,
 } from './game/transitState.ts';
 
-const WEATHER_ORDER: readonly WeatherMode[] = ['sunny', 'rainy', 'night'];
-
-function playFeedback(ev: GameFeedbackEvent): void {
+function playEventAudio(ev: StuntEvent): void {
   switch (ev.type) {
-    case 'ramp':
+    case 'rampLaunch':
       playRocketLaunch();
-      speakBilingual('起飞啦', 'Fly high!');
+      speakShortWord('起飞', 'Fly!');
       break;
-    case 'ring':
-      playStarReward();
-      speakBilingual(`${ev.ring.colorZh}，${ev.ring.numberZh}`, `${ev.ring.colorEn}, ${ev.ring.numberEn}`);
+    case 'skyRing':
+      playStarRing(ev.ring.id);
+      speakShortWord(ev.ring.colorZh, ev.ring.colorEn);
       break;
-    case 'mud':
-      playBoxCrash();
+    case 'splash':
+      playWaterSplash();
       break;
-    case 'washed':
-      playBubbleWash();
-      speakBilingual('洗得亮晶晶', 'Clean and shiny!');
+    case 'landed':
+      playLandBounce();
       break;
-    case 'charged':
-      playStarReward();
-      speakBilingual('充满电啦', 'Full power!');
-      break;
-    case 'extinguished':
-      playWaterSpray();
-      playStarReward();
-      speakBilingual('火扑灭啦，好棒', 'Fire out, great job!');
-      break;
-    case 'boarded':
-      playBoardChime(ev.count);
-      speakBilingual(`${ev.count}`, `${ev.station.nameEn}, ${ev.count}`);
-      break;
-    case 'yielded':
-      playStarReward();
+    case 'turbo':
+      playTurboBoost();
       break;
   }
 }
 
 export function App() {
-  const [state, setState] = useState<TransitState>(() => createInitialTransitState());
+  const [state, setState] = useState<StuntState>(() => createInitialStuntState());
   const [garageOpen, setGarageOpen] = useState(false);
   const joystickRef = useRef<JoystickInput>({ x: 0, y: 0 });
   const keysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const syncKeyboardJoystick = () => {
+    if (state.lastEvent) {
+      playEventAudio(state.lastEvent);
+    }
+  }, [state.lastEvent]);
+
+  useEffect(() => {
+    const syncKeyboard = () => {
       let kx = 0;
       let ky = 0;
       if (keysRef.current.has('ArrowLeft') || keysRef.current.has('KeyA')) kx -= 1;
@@ -91,11 +78,11 @@ export function App() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       keysRef.current.add(e.code);
-      syncKeyboardJoystick();
+      syncKeyboard();
     };
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
-      syncKeyboardJoystick();
+      syncKeyboard();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -106,22 +93,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (state.lastEvent) {
-      playFeedback(state.lastEvent);
-    }
-  }, [state.lastEvent]);
-
-  useEffect(() => {
     let rafId = 0;
     let last = performance.now();
-    let elapsed = 0;
 
     const tick = (now: number) => {
       rafId = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      elapsed += dt;
-      setState((prev) => stepTransit(prev, dt, joystickRef.current, elapsed));
+      setState((prev) => stepStunt(prev, dt, joystickRef.current));
     };
 
     rafId = requestAnimationFrame(tick);
@@ -133,159 +112,70 @@ export function App() {
   };
 
   const handleToggleFly = () => {
-    if (state.isFlying) {
-      playDingDong();
-    }
-    setState((prev) => toggleFlyMode(prev));
+    setState((prev) => toggleFly(prev));
   };
 
-  const handleNudgeAltitude = (delta: number) => {
-    playDingDong();
-    setState((prev) => nudgeAltitude(prev, delta));
+  const handleNudgeHeight = (delta: number) => {
+    setState((prev) => nudgeFlightHeight(prev, delta));
   };
 
-  const handleSmartAction = () => {
-    const currentKind = getContextAction(state).kind;
-    if (currentKind === 'horn') {
-      playHorn();
-      const nearest = STATIONS.find((s) => s.id === state.currentStationId) ?? STATIONS[0];
-      speakBilingual(`嘀嘀！去${nearest.nameZh}`, `Beep beep! ${nearest.nameEn}`);
-      return;
-    }
-    if (currentKind === 'door' || currentKind === 'bridge') {
-      playDingDong();
-    }
-    setState((prev) => triggerContextAction(prev));
+  const handleTurbo = () => {
+    setState((prev) => triggerTurbo(prev));
   };
 
-  const handleToggleAutoCruise = () => {
-    playDingDong();
+  const handleHornCelebrate = () => {
+    playHorn();
     setState((prev) => ({
       ...prev,
-      doorsOpen: false,
-      isAutoCruise: !prev.isAutoCruise,
-      bannerText: !prev.isAutoCruise ? '🤖 自动巡航开始啦！' : '🕹️ 切换到手动驾驶！',
+      celebrateBurstCounter: prev.celebrateBurstCounter + 1,
     }));
   };
 
-  const handleCycleWeather = () => {
-    playDingDong();
-    setState((prev) => {
-      const idx = WEATHER_ORDER.indexOf(prev.weather);
-      const nextWeather = WEATHER_ORDER[(idx + 1) % WEATHER_ORDER.length];
-      return {
-        ...prev,
-        weather: nextWeather,
-        wipersOn: nextWeather === 'rainy',
-        headlightsOn: nextWeather === 'night',
-        bannerText:
-          nextWeather === 'rainy'
-            ? '🌧️ 下雨啦，雨刮器沙沙响！'
-            : nextWeather === 'night'
-              ? '🌙 天黑啦，车灯亮起来！'
-              : '☀️ 晴朗的好天气！',
-      };
-    });
+  const handleResetToys = () => {
+    playResetPop();
+    setState((prev) => triggerResetProps(prev));
   };
 
-  const handleEasterEgg = (egg: EasterEggKind) => {
-    switch (egg) {
-      case 'giraffe':
-        playStarReward();
-        speakBilingual('长颈鹿', 'Giraffe!');
-        setState((prev) => ({ ...prev, bannerText: '🦒 点到长颈鹿啦！Giraffe!' }));
-        break;
-      case 'tree':
-        playDingDong();
-        speakBilingual('苹果树', 'Apple tree!');
-        setState((prev) => ({ ...prev, bannerText: '🍎 摇晃苹果树啦！Apple tree!' }));
-        break;
-      case 'cloud':
-        handleCycleWeather();
-        break;
-      case 'trafficLight':
-        playDingDong();
-        setState((prev) => ({
-          ...prev,
-          trafficLightRed: !prev.trafficLightRed,
-          bannerText: !prev.trafficLightRed ? '🔴 红灯亮了，停一停！' : '🟢 绿灯亮了，走起！',
-        }));
-        break;
-      case 'fireStation':
-        playFireAlarm();
-        speakBilingual('消防警铃响啦', 'Fire alarm!');
-        setState((prev) => ({
-          ...prev,
-          fireActive: true,
-          bannerText: '🚒 消防警铃响啦！快去着火小屋喷水灭火！',
-        }));
-        break;
-      case 'bridge':
-        playDingDong();
-        setState((prev) => ({
-          ...prev,
-          bridgeDown: !prev.bridgeDown,
-          bannerText: !prev.bridgeDown ? '🌉 吊桥放下啦！' : '🌉 吊桥升起来啦！',
-        }));
-        break;
-      case 'switch':
-        playDingDong();
-        setState((prev) => ({
-          ...prev,
-          useShortcutBranch: !prev.useShortcutBranch,
-          bannerText: !prev.useShortcutBranch ? '🔀 切换到内圈小路！' : '🔀 切换到外圈大路！',
-        }));
-        break;
-    }
-  };
-
-  const handlePropHit = () => {
-    playBoxCrash();
+  const handleToyHit = () => {
+    playToyCrash();
     setState((prev) => ({
       ...prev,
-      starsEarned: prev.starsEarned + 1,
-      bannerText: '💥 哗啦！撞飞积木啦！',
+      stars: prev.stars + 1,
     }));
   };
 
   const handleSelectVehicle = (mode: VehicleMode) => {
-    playDingDong();
+    playHorn();
     setState((prev) => ({ ...prev, vehicleMode: mode }));
+    setGarageOpen(false);
   };
 
   const handleSelectColor = (hex: string, nameZh: string, nameEn: string) => {
-    playStarReward();
-    speakBilingual(nameZh, nameEn);
+    playResetPop();
+    speakShortWord(nameZh, nameEn);
     setState((prev) => ({ ...prev, bodyColor: hex }));
   };
 
-  const handleSelectCarCount = (count: 1 | 2 | 3) => {
-    playBoardChime(count);
-    setState((prev) => ({ ...prev, carCount: count }));
-  };
-
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-sky-100">
-      <CityScene3D state={state} onEasterEgg={handleEasterEgg} onPropHit={handlePropHit} />
+    <main className="relative h-screen w-screen overflow-hidden bg-sky-200">
+      <CityScene3D state={state} onToyHit={handleToyHit} />
       <ControlHud
         state={state}
         onJoystickChange={handleJoystickChange}
         onToggleFly={handleToggleFly}
-        onNudgeAltitude={handleNudgeAltitude}
-        onSmartAction={handleSmartAction}
-        onToggleAutoCruise={handleToggleAutoCruise}
+        onNudgeHeight={handleNudgeHeight}
+        onTurbo={handleTurbo}
+        onHornCelebrate={handleHornCelebrate}
+        onResetToys={handleResetToys}
         onOpenGarage={() => setGarageOpen(true)}
-        onCycleWeather={handleCycleWeather}
       />
       <GarageModal
         open={garageOpen}
         vehicleMode={state.vehicleMode}
         bodyColor={state.bodyColor}
-        carCount={state.carCount}
         onClose={() => setGarageOpen(false)}
         onSelectVehicle={handleSelectVehicle}
         onSelectColor={handleSelectColor}
-        onSelectCarCount={handleSelectCarCount}
       />
     </main>
   );

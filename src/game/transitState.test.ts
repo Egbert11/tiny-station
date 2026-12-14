@@ -1,84 +1,58 @@
 import { describe, expect, it } from 'vitest';
-import { SKY_RINGS, STATIONS, ZONES } from './stations.ts';
-import {
-  createInitialTransitState,
-  getContextAction,
-  stepTransit,
-  toggleFlyMode,
-  triggerContextAction,
-} from './transitState.ts';
+import { POND_POS, RAMPS, SKY_RINGS } from './stations.ts';
+import { createInitialStuntState, stepStunt, toggleFly, triggerResetProps, triggerTurbo } from './transitState.ts';
 
-describe('transitState V2', () => {
-  it('moves freely with joystick input and resets auto-cruise', () => {
-    const start = { ...createInitialTransitState(), isAutoCruise: true };
-    const next = stepTransit(start, 0.25, { x: 1, y: 0 }, 0);
-    expect(next.isAutoCruise).toBe(false);
-    expect(next.x).toBeGreaterThan(start.x);
+describe('stunt transit V3', () => {
+  it('accelerates smoothly with joystick and banks into turns', () => {
+    const start = createInitialStuntState();
+    const next = stepStunt(start, 0.2, { x: 0, y: 1 });
+    expect(next.speed).toBeGreaterThan(2);
+    expect(next.z).toBeLessThan(start.z);
   });
 
-  it('launches into flying mode on rainbow ramp and collects sky rings', () => {
-    const nearRamp = {
-      ...createInitialTransitState(),
-      x: ZONES.ramp.x - 1,
-      z: ZONES.ramp.z,
-      speed: 8,
+  it('auto-launches into flight when hitting a rainbow ramp at speed', () => {
+    const ramp = RAMPS[0];
+    const approaching = {
+      ...createInitialStuntState(),
+      x: ramp.x,
+      z: ramp.z,
+      vx: 10,
+      vz: 0,
+      speed: 10,
     };
-    const launched = stepTransit(nearRamp, 0.1, { x: 1, y: 0 }, 0);
+    const launched = stepStunt(approaching, 0.05, { x: 1, y: 0 });
     expect(launched.isFlying).toBe(true);
-    expect(launched.lastEvent?.type).toBe('ramp');
+    expect(launched.stars).toBe(1);
+    expect(launched.lastEvent?.type).toBe('rampLaunch');
+  });
 
+  it('collects aerial sky rings while flying and splashes in duck pond', () => {
     const ring = SKY_RINGS[0];
-    const atRing = {
-      ...launched,
+    const flyingAtRing = {
+      ...toggleFly(createInitialStuntState()),
       x: ring.x,
       z: ring.z,
       altitude: ring.y,
     };
-    const collected = stepTransit(atRing, 0.05, { x: 0, y: 1 }, 0);
-    expect(collected.collectedRings).toContain(ring.id);
-    expect(collected.lastEvent?.type).toBe('ring');
+    const hitRing = stepStunt(flyingAtRing, 0.05, { x: 1, y: 0 });
+    expect(hitRing.collectedRings).toContain(ring.id);
+    expect(hitRing.lastEvent?.type).toBe('skyRing');
+
+    const atPond = {
+      ...createInitialStuntState(),
+      x: POND_POS.x,
+      z: POND_POS.z,
+      vx: 8,
+      speed: 8,
+    };
+    const splashed = stepStunt(atPond, 0.05, { x: 1, y: 0 });
+    expect(splashed.lastEvent?.type).toBe('splash');
   });
 
-  it('gets muddy in mud puddle and cleans up in car wash', () => {
-    const atMud = {
-      ...createInitialTransitState(),
-      x: ZONES.mud.x,
-      z: ZONES.mud.z,
-    };
-    const muddy = stepTransit(atMud, 0.05, { x: 0, y: 0 }, 0);
-    expect(muddy.dirtLevel).toBe(1);
-
-    const atWash = {
-      ...muddy,
-      x: ZONES.carwash.x,
-      z: ZONES.carwash.z,
-    };
-    const clean = stepTransit(atWash, 0.05, { x: 0, y: 0 }, 0);
-    expect(clean.dirtLevel).toBe(0);
-    expect(clean.washEffectTimer).toBeGreaterThan(0);
-  });
-
-  it('provides context-sensitive actions for station boarding and fire rescue', () => {
-    const atFire = {
-      ...createInitialTransitState(),
-      x: ZONES.burningHouse.x,
-      z: ZONES.burningHouse.z,
-      fireActive: true,
-    };
-    expect(getContextAction(atFire).kind).toBe('water');
-    const saved = triggerContextAction(atFire);
-    expect(saved.fireActive).toBe(false);
-    expect(saved.starsEarned).toBe(2);
-
-    const atZoo = {
-      ...createInitialTransitState(),
-      x: STATIONS[0].x,
-      z: STATIONS[0].z,
-      fireActive: false,
-    };
-    expect(getContextAction(atZoo).kind).toBe('door');
-
-    const flying = toggleFlyMode(atZoo);
-    expect(flying.isFlying).toBe(true);
+  it('supports turbo boost and toy prop reset counter', () => {
+    const boosted = triggerTurbo(createInitialStuntState());
+    expect(boosted.turboTimer).toBeGreaterThan(1);
+    const reset = triggerResetProps(boosted);
+    expect(reset.resetCounter).toBe(1);
   });
 });

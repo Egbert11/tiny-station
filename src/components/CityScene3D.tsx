@@ -1,26 +1,25 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import {
-  DESTRUCTIBLE_PROPS,
+  POND_POS,
+  RAMPS,
   SKY_RINGS,
-  STATIONS,
-  ZONES,
+  WORLD_RADIUS,
+  buildToyProps,
   distance2D,
-  sampleLoopPoint,
 } from '../game/stations.ts';
-import type { TransitState } from '../game/transitState.ts';
-
-export type EasterEggKind = 'giraffe' | 'tree' | 'cloud' | 'trafficLight' | 'fireStation' | 'bridge' | 'switch';
+import type { StuntState } from '../game/transitState.ts';
 
 interface CityScene3DProps {
-  state: TransitState;
-  onEasterEgg: (kind: EasterEggKind) => void;
-  onPropHit: () => void;
+  state: StuntState;
+  onToyHit: () => void;
 }
 
 interface PropRuntime {
   mesh: THREE.Object3D;
+  kind: 'pin' | 'cube' | 'balloon';
   homeX: number;
+  homeY: number;
   homeZ: number;
   x: number;
   y: number;
@@ -28,355 +27,267 @@ interface PropRuntime {
   vx: number;
   vy: number;
   vz: number;
-  respawnTimer: number;
+  rx: number;
+  rz: number;
+  hitTimer: number;
 }
 
-function tagInteractive(obj: THREE.Object3D, egg: EasterEggKind): void {
-  obj.traverse((child) => {
-    child.userData.egg = egg;
-  });
+interface Particle {
+  mesh: THREE.Mesh;
+  active: boolean;
+  life: number;
+  maxLife: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  gravity: number;
+  baseScale: number;
 }
 
-function createRoadRings(): THREE.Group {
+function createScenicPark(): THREE.Group {
   const group = new THREE.Group();
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.7 });
 
-  const addRing = (shortcut: boolean, count: number) => {
-    for (let i = 0; i < count; i++) {
-      const p = sampleLoopPoint(i / count, shortcut);
-      const tile = new THREE.Mesh(new THREE.BoxGeometry(shortcut ? 2.6 : 3.8, 0.1, 1.3), roadMat);
-      tile.position.set(p.x, 0.04, p.z);
-      tile.rotation.y = p.heading;
-      tile.receiveShadow = true;
-      group.add(tile);
+  // Wide clean lawn
+  const lawn = new THREE.Mesh(
+    new THREE.CylinderGeometry(WORLD_RADIUS + 8, WORLD_RADIUS + 10, 2, 64),
+    new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.95 }),
+  );
+  lawn.position.y = -1;
+  lawn.receiveShadow = true;
+  group.add(lawn);
 
-      if (i % 2 === 0) {
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.7), stripeMat);
-        stripe.position.set(p.x, 0.08, p.z);
-        stripe.rotation.y = p.heading;
-        group.add(stripe);
-      }
+  // Soft distant pastel hills around horizon
+  const hillColors = [0x4ade80, 0x34d399, 0x6ee7b7];
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2;
+    const dist = WORLD_RADIUS + 4;
+    const hill = new THREE.Mesh(
+      new THREE.SphereGeometry(9 + (i % 3) * 3.5, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: hillColors[i % hillColors.length], roughness: 0.9 }),
+    );
+    hill.position.set(Math.cos(angle) * dist, -0.4, Math.sin(angle) * dist);
+    group.add(hill);
+  }
+
+  // Single wide, clean toy highway loop (radius ~27)
+  const roadSegments = 120;
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+  for (let i = 0; i < roadSegments; i++) {
+    const theta = (i / roadSegments) * Math.PI * 2;
+    const rx = Math.sin(theta) * 27;
+    const rz = -Math.cos(theta) * 27;
+    const tile = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.1, 1.8), roadMat);
+    tile.position.set(rx, 0.04, rz);
+    tile.rotation.y = theta;
+    tile.receiveShadow = true;
+    group.add(tile);
+
+    if (i % 2 === 0) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.9), dashMat);
+      dash.position.set(rx, 0.09, rz);
+      dash.rotation.y = theta;
+      group.add(dash);
     }
-  };
+  }
 
-  addRing(false, 130);
-  addRing(true, 100);
+  // Clean decorative rounded trees far on outer rim
+  const treeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.8 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 });
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2 + 0.2;
+    const r = 44 + (i % 2) * 8;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.2, 7), trunkMat);
+    trunk.position.set(Math.cos(angle) * r, 1.1, Math.sin(angle) * r);
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1), treeMat);
+    crown.position.set(Math.cos(angle) * r, 3.2, Math.sin(angle) * r);
+    crown.castShadow = true;
+    group.add(trunk, crown);
+  }
+
   return group;
 }
 
-function createLandmark(id: (typeof STATIONS)[number]['id'], colorHex: string): {
-  group: THREE.Group;
-  giraffeNeck?: THREE.Group;
-  treeGroup?: THREE.Group;
-} {
+function createRainbowRampMesh(colorHex: string): THREE.Group {
   const group = new THREE.Group();
+  const stripeColors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8, 0xa855f7];
+
   const base = new THREE.Mesh(
-    new THREE.BoxGeometry(4.8, 0.3, 4.8),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 }),
+    new THREE.BoxGeometry(4.8, 0.35, 6.2),
+    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 }),
   );
-  base.position.y = 0.15;
-  base.receiveShadow = true;
+  base.rotation.x = -0.3;
+  base.position.y = 0.95;
+  base.castShadow = true;
   group.add(base);
 
-  const mainMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.6 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
-
-  if (id === 'zoo') {
-    const archLeft = new THREE.Mesh(new THREE.BoxGeometry(0.65, 2.8, 0.65), mainMat);
-    archLeft.position.set(-1.3, 1.5, 0);
-    const archRight = archLeft.clone();
-    archRight.position.x = 1.3;
-    const archTop = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.85, 0.85), mainMat);
-    archTop.position.set(0, 3.1, 0);
-
-    // Clickable Giraffe Easter Egg!
-    const giraffe = new THREE.Group();
-    giraffe.position.set(1.3, 0.3, 1.3);
-    const gBody = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.7, 1.3),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24 }),
+  stripeColors.forEach((col, idx) => {
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.14, 0.78),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25 }),
     );
-    gBody.position.y = 0.9;
-    const gNeck = new THREE.Group();
-    gNeck.position.set(0, 1.2, 0.4);
-    const neckMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.22, 1.8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24 }),
-    );
-    neckMesh.position.y = 0.9;
-    const headMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.4, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b }),
-    );
-    headMesh.position.set(0, 1.85, 0.15);
-    gNeck.add(neckMesh, headMesh);
-    giraffe.add(gBody, gNeck);
-    tagInteractive(giraffe, 'giraffe');
+    const offsetZ = -2.2 + idx * 0.88;
+    stripe.position.set(0, 1.18 - offsetZ * 0.31, offsetZ);
+    stripe.rotation.x = -0.3;
+    group.add(stripe);
+  });
 
-    group.add(archLeft, archRight, archTop, giraffe);
-    return { group, giraffeNeck: gNeck };
-  }
-
-  if (id === 'hospital') {
-    const building = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.4, 2.6), whiteMat);
-    building.position.set(0, 1.85, 0);
-    building.castShadow = true;
-    const crossMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
-    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.4, 0.2), crossMat);
-    crossV.position.set(0, 2.3, 1.35);
-    const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 0.2), crossMat);
-    crossH.position.set(0, 2.3, 1.35);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.35, 2.8), mainMat);
-    roof.position.set(0, 3.7, 0);
-    group.add(building, crossV, crossH, roof);
-    return { group };
-  }
-
-  if (id === 'fire') {
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 2.8), mainMat);
-    hall.position.set(-0.3, 1.45, 0);
-    hall.castShadow = true;
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.2, 4.4, 1.2), mainMat);
-    tower.position.set(1.3, 2.35, -0.6);
-    tower.castShadow = true;
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 1.6, 0.15),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a }),
-    );
-    door.position.set(-0.3, 1.0, 1.42);
-    group.add(hall, tower, door);
-    tagInteractive(group, 'fireStation');
-    return { group };
-  }
-
-  // Park with clickable apple tree!
-  const pond = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.4, 1.4, 0.14, 16),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 }),
-  );
-  pond.position.set(-0.7, 0.32, 0.5);
-  group.add(pond);
-
-  const treeGroup = new THREE.Group();
-  treeGroup.position.set(1.1, 0.3, -0.4);
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.22, 0.28, 1.3, 7),
-    new THREE.MeshStandardMaterial({ color: 0x92400e }),
-  );
-  trunk.position.y = 0.65;
-  const crown = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(1.25),
-    new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 }),
-  );
-  crown.position.y = 1.95;
-  crown.castShadow = true;
-  const appleMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
-  const apple1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), appleMat);
-  apple1.position.set(0.7, 1.7, 0.8);
-  const apple2 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), appleMat);
-  apple2.position.set(-0.6, 2.1, 0.9);
-  treeGroup.add(trunk, crown, apple1, apple2);
-  tagInteractive(treeGroup, 'tree');
-  group.add(treeGroup);
-
-  return { group, treeGroup };
+  return group;
 }
 
-function createVehicleRig() {
+function createStuntVehicle() {
   const root = new THREE.Group();
+  const bodyTiltGroup = new THREE.Group();
+  root.add(bodyTiltGroup);
+
   const wheels: THREE.Mesh[] = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 14);
+  const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.42, 16);
   wheelGeo.rotateZ(Math.PI / 2);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
 
-  const wheelPos: [number, number, number][] = [
-    [-1.05, 0.42, 1.3],
-    [1.05, 0.42, 1.3],
-    [-1.05, 0.42, -1.3],
-    [1.05, 0.42, -1.3],
+  const wheelPositions: [number, number, number][] = [
+    [-1.15, 0.48, 1.35],
+    [1.15, 0.48, 1.35],
+    [-1.15, 0.48, -1.35],
+    [1.15, 0.48, -1.35],
   ];
-  for (const [wx, wy, wz] of wheelPos) {
+  for (const [wx, wy, wz] of wheelPositions) {
     const w = new THREE.Mesh(wheelGeo, wheelMat);
     w.position.set(wx, wy, wz);
     w.castShadow = true;
-    root.add(w);
+    bodyTiltGroup.add(w);
     wheels.push(w);
   }
 
-  const paintMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.2 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.15 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 });
 
-  // 1. Bus
+  // 1. Toy Bus
   const busGroup = new THREE.Group();
-  const busBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 4.0), paintMat);
+  const busBody = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 4.1), paintMat);
   busBody.position.y = 1.45;
   busBody.castShadow = true;
-  const busRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(2.0, 0.25, 3.85),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 }),
-  );
-  busRoof.position.y = 2.65;
-  const frontWin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.75, 0.1), winMat);
-  frontWin.position.set(0, 1.95, 2.02);
-  const busDoor = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 1.3, 0.85),
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8 }),
-  );
-  busDoor.position.set(1.06, 1.05, 0.8);
-  const wiperMat = new THREE.MeshStandardMaterial({ color: 0x0f172a });
-  const wiperLeft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), wiperMat);
-  wiperLeft.position.set(-0.45, 1.7, 2.08);
-  const wiperRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), wiperMat);
-  wiperRight.position.set(0.45, 1.7, 2.08);
-  busGroup.add(busBody, busRoof, frontWin, busDoor, wiperLeft, wiperRight);
-  root.add(busGroup);
+  const busRoof = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.25, 3.9), creamMat);
+  busRoof.position.y = 2.6;
+  const busWin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.78, 0.12), winMat);
+  busWin.position.set(0, 1.9, 2.06);
+  busGroup.add(busBody, busRoof, busWin);
+  bodyTiltGroup.add(busGroup);
 
-  // 2. Metro
+  // 2. Toy Metro
   const metroGroup = new THREE.Group();
-  const metroCar1 = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.7, 3.8), paintMat);
-  metroCar1.position.set(0, 1.2, 0.2);
-  metroCar1.castShadow = true;
-  const metroWin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.65, 0.1), winMat);
-  metroWin.position.set(0, 1.45, 2.12);
-  metroGroup.add(metroCar1, metroWin);
-  root.add(metroGroup);
+  const metroBody = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.75, 4.3), paintMat);
+  metroBody.position.y = 1.3;
+  metroBody.castShadow = true;
+  const metroWin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.7, 0.12), winMat);
+  metroWin.position.set(0, 1.5, 2.16);
+  const metroStripe = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.25, 4.32), creamMat);
+  metroStripe.position.y = 0.95;
+  metroGroup.add(metroBody, metroWin, metroStripe);
+  bodyTiltGroup.add(metroGroup);
 
-  // 3. Hotdog Car!
+  // 3. Hotdog Car
   const hotdogGroup = new THREE.Group();
   const bun = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.95, 2.4, 8, 14),
-    new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.7 }),
+    new THREE.CapsuleGeometry(0.95, 2.5, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.65 }),
   );
   bun.rotation.x = Math.PI / 2;
-  bun.position.y = 1.15;
+  bun.position.y = 1.25;
   bun.castShadow = true;
   const sausage = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.55, 3.1, 8, 14),
-    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }),
+    new THREE.CapsuleGeometry(0.58, 3.2, 8, 16),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }),
   );
   sausage.rotation.x = Math.PI / 2;
-  sausage.position.y = 1.68;
+  sausage.position.y = 1.78;
   const mustard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.28, 0.14, 2.7),
+    new THREE.BoxGeometry(0.3, 0.14, 2.8),
     new THREE.MeshStandardMaterial({ color: 0xfef08a }),
   );
-  mustard.position.y = 2.24;
+  mustard.position.y = 2.35;
   hotdogGroup.add(bun, sausage, mustard);
-  root.add(hotdogGroup);
+  bodyTiltGroup.add(hotdogGroup);
 
-  // 4. Fire Bus!
-  const firebusGroup = new THREE.Group();
-  const fireBody = new THREE.Mesh(
-    new THREE.BoxGeometry(2.15, 2.0, 4.1),
-    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.4 }),
+  // 4. Rocket Sky Bus
+  const rocketGroup = new THREE.Group();
+  const rocketBody = new THREE.Mesh(new THREE.CapsuleGeometry(1.05, 2.6, 8, 16), paintMat);
+  rocketBody.rotation.x = Math.PI / 2;
+  rocketBody.position.y = 1.4;
+  rocketBody.castShadow = true;
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 14), winMat);
+  cockpit.position.set(0, 1.85, 0.95);
+  const jetLeft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.42, 1.1, 10),
+    new THREE.MeshStandardMaterial({ color: 0x334155 }),
   );
-  fireBody.position.y = 1.35;
-  fireBody.castShadow = true;
-  const ladder = new THREE.Mesh(
-    new THREE.BoxGeometry(0.75, 0.22, 3.3),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4 }),
-  );
-  ladder.position.set(0, 2.48, -0.2);
-  const beaconMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1 });
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.35, 10), beaconMat);
-  beacon.position.set(0, 2.55, 1.35);
-  firebusGroup.add(fireBody, ladder, beacon);
-  root.add(firebusGroup);
+  jetLeft.rotation.x = Math.PI / 2;
+  jetLeft.position.set(-0.65, 1.3, -2.15);
+  const jetRight = jetLeft.clone();
+  jetRight.position.x = 0.65;
+  rocketGroup.add(rocketBody, cockpit, jetLeft, jetRight);
+  bodyTiltGroup.add(rocketGroup);
 
-  // Extra Trailing Cars (carCount 2 or 3)
-  const extraCars: THREE.Mesh[] = [];
-  for (let c = 0; c < 2; c++) {
-    const trailer = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.55, 3.1), paintMat);
-    trailer.position.set(0, 1.15, -3.9 - c * 3.5);
-    trailer.castShadow = true;
-    trailer.visible = false;
-    root.add(trailer);
-    extraCars.push(trailer);
-  }
-
-  // Deployable Wings for Flying Mode!
-  const wingGeo = new THREE.BoxGeometry(2.6, 0.14, 1.2);
-  const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+  // Wings for Flying Mode
+  const wingGeo = new THREE.BoxGeometry(3.2, 0.16, 1.45);
+  const wingMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
   const leftWing = new THREE.Mesh(wingGeo, wingMat);
-  leftWing.position.set(-2.1, 1.4, 0.1);
+  leftWing.position.set(-2.35, 1.4, 0.0);
   leftWing.scale.x = 0.01;
   leftWing.visible = false;
   const rightWing = new THREE.Mesh(wingGeo, wingMat);
-  rightWing.position.set(2.1, 1.4, 0.1);
+  rightWing.position.set(2.35, 1.4, 0.0);
   rightWing.scale.x = 0.01;
   rightWing.visible = false;
-  root.add(leftWing, rightWing);
+  bodyTiltGroup.add(leftWing, rightWing);
 
-  // Mud Splats
-  const mudGroup = new THREE.Group();
-  const mudMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 });
-  const mudOffsets: [number, number, number][] = [
-    [1.08, 0.9, 0.4],
-    [-1.08, 1.1, -0.5],
-    [0.4, 1.2, 2.06],
-  ];
-  for (const [mx, my, mz] of mudOffsets) {
-    const blob = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), mudMat);
-    blob.position.set(mx, my, mz);
-    mudGroup.add(blob);
-  }
-  mudGroup.visible = false;
-  root.add(mudGroup);
-
-  // Headlight beam
-  const headlightGlow = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.1 });
-  const beamGeo = new THREE.ConeGeometry(1.5, 5.8, 16, 1, true);
-  beamGeo.rotateX(-Math.PI / 2);
-  const beam = new THREE.Mesh(beamGeo, headlightGlow);
-  beam.position.set(0, 0.9, 4.9);
-  root.add(beam);
+  // Blob shadow under car (gives instant height perception while flying!)
+  const shadowBlob = new THREE.Mesh(
+    new THREE.CircleGeometry(2.2, 24),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.25 }),
+  );
+  shadowBlob.rotation.x = -Math.PI / 2;
+  shadowBlob.position.y = 0.06;
 
   return {
     root,
+    bodyTiltGroup,
+    shadowBlob,
     paintMat,
     busGroup,
     metroGroup,
     hotdogGroup,
-    firebusGroup,
-    extraCars,
-    busDoor,
-    wiperLeft,
-    wiperRight,
+    rocketGroup,
     leftWing,
     rightWing,
-    mudGroup,
-    headlightGlow,
-    beaconMat,
     wheels,
   };
 }
 
-export function CityScene3D({ state, onEasterEgg, onPropHit }: CityScene3DProps) {
+export function CityScene3D({ state, onToyHit }: CityScene3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const stateRef = useRef<TransitState>(state);
-  const onEasterEggRef = useRef(onEasterEgg);
-  const onPropHitRef = useRef(onPropHit);
+  const stateRef = useRef<StuntState>(state);
+  const onToyHitRef = useRef(onToyHit);
 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
   useEffect(() => {
-    onEasterEggRef.current = onEasterEgg;
-    onPropHitRef.current = onPropHit;
-  }, [onEasterEgg, onPropHit]);
+    onToyHitRef.current = onToyHit;
+  }, [onToyHit]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xdbeafe);
-    scene.fog = new THREE.Fog(0xdbeafe, 55, 130);
+    scene.background = new THREE.Color(0xbae6fd);
+    scene.fog = new THREE.Fog(0xbae6fd, 75, 165);
 
-    const camera = new THREE.PerspectiveCamera(45, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 220);
-    camera.position.set(0, 22, 34);
+    const camera = new THREE.PerspectiveCamera(46, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 240);
+    camera.position.set(0, 18, 28);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -385,290 +296,199 @@ export function CityScene3D({ state, onEasterEgg, onPropHit }: CityScene3DProps)
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x86efac, 1.15);
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x86efac, 1.25);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
-    sunLight.position.set(24, 40, 20);
+    sunLight.position.set(28, 46, 22);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(1024, 1024);
-    const d = 40;
+    const d = 52;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
     scene.add(sunLight);
 
-    // Toy island ground
-    const ground = new THREE.Mesh(
-      new THREE.CylinderGeometry(40, 42, 1.5, 48),
-      new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.95 }),
-    );
-    ground.position.y = -0.75;
-    ground.receiveShadow = true;
-    scene.add(ground);
+    scene.add(createScenicPark());
 
-    scene.add(createRoadRings());
-
-    // Landmarks + animated Easter Eggs
-    let giraffeNeck: THREE.Group | undefined;
-    let parkTree: THREE.Group | undefined;
-    for (const st of STATIONS) {
-      const len = Math.hypot(st.x, st.z) || 1;
-      const nx = st.x / len;
-      const nz = st.z / len;
-      const built = createLandmark(st.id, st.color);
-      built.group.position.set(st.x + nx * 5.2, 0, st.z + nz * 5.2);
-      built.group.lookAt(st.x, 0, st.z);
-      scene.add(built.group);
-      if (built.giraffeNeck) giraffeNeck = built.giraffeNeck;
-      if (built.treeGroup) parkTree = built.treeGroup;
-
-      const pad = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 2.6, 0.14, 24),
-        new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.6 }),
-      );
-      pad.position.set(st.x, 0.08, st.z);
-      scene.add(pad);
+    // Fluffy Sky Clouds
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    for (let i = 0; i < 7; i++) {
+      const angle = (i / 7) * Math.PI * 2;
+      const cloud = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2), cloudMat);
+      cloud.position.set(Math.cos(angle) * 34, 20 + (i % 2) * 3, Math.sin(angle) * 34);
+      cloud.scale.set(1.8, 0.7, 1.1);
+      scene.add(cloud);
     }
 
-    // Mud Puddle
-    const mudMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.4, 0.1, 18),
-      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.3 }),
-    );
-    mudMesh.position.set(ZONES.mud.x, 0.06, ZONES.mud.z);
-    scene.add(mudMesh);
-
-    // Car Wash Arch + Bubble Particles
-    const washGroup = new THREE.Group();
-    washGroup.position.set(ZONES.carwash.x, 0, ZONES.carwash.z);
-    const washArch = new THREE.Mesh(
-      new THREE.TorusGeometry(2.8, 0.45, 10, 20, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3 }),
-    );
-    washArch.position.y = 1.6;
-    const washPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.6, 3.6, 0.12, 20),
-      new THREE.MeshStandardMaterial({ color: 0xbae6fd }),
-    );
-    washPad.position.y = 0.06;
-    washGroup.add(washArch, washPad);
-    const bubbles: THREE.Mesh[] = [];
-    for (let i = 0; i < 14; i++) {
-      const b = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32 + (i % 3) * 0.12, 10, 10),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
-      );
-      b.position.set(Math.cos(i) * 1.8, 1 + (i % 4) * 0.7, Math.sin(i) * 1.8);
-      b.visible = false;
-      washGroup.add(b);
-      bubbles.push(b);
+    // 3 Rainbow Ramps
+    for (const r of RAMPS) {
+      const rampMesh = createRainbowRampMesh(r.color);
+      rampMesh.position.set(r.x, 0, r.z);
+      rampMesh.rotation.y = r.heading;
+      scene.add(rampMesh);
     }
-    scene.add(washGroup);
 
-    // Charger Station
-    const chargerGroup = new THREE.Group();
-    chargerGroup.position.set(ZONES.charger.x, 0, ZONES.charger.z);
-    const chargerPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 3.2, 0.12, 20),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a }),
-    );
-    chargerPad.position.y = 0.06;
-    const chargerPillar = new THREE.Mesh(
-      new THREE.BoxGeometry(1.1, 2.8, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0x22c55e }),
-    );
-    chargerPillar.position.set(0, 1.4, -2.2);
-    const chargerOrb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.65),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 0.8 }),
-    );
-    chargerOrb.position.set(0, 3.4, -2.2);
-    chargerGroup.add(chargerPad, chargerPillar, chargerOrb);
-    scene.add(chargerGroup);
-
-    // Burning House + Flames + Water Spray
-    const burnGroup = new THREE.Group();
-    burnGroup.position.set(ZONES.burningHouse.x, 0, ZONES.burningHouse.z);
-    const houseBody = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 2.4, 3.2),
-      new THREE.MeshStandardMaterial({ color: 0xfde68a }),
-    );
-    houseBody.position.y = 1.2;
-    const houseRoof = new THREE.Mesh(
-      new THREE.ConeGeometry(2.6, 1.6, 4),
-      new THREE.MeshStandardMaterial({ color: 0xd97706 }),
-    );
-    houseRoof.rotation.y = Math.PI / 4;
-    houseRoof.position.y = 3.2;
-    const flameGroup = new THREE.Group();
-    flameGroup.position.y = 3.9;
-    const flame1 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.75, 1.8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xef4444, emissiveIntensity: 0.9 }),
-    );
-    const flame2 = new THREE.Mesh(
-      new THREE.ConeGeometry(0.45, 1.3, 8),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1 }),
-    );
-    flame2.position.set(0.4, 0.2, 0.2);
-    flameGroup.add(flame1, flame2);
-    const sprayDrops: THREE.Mesh[] = [];
-    for (let i = 0; i < 10; i++) {
-      const drop = new THREE.Mesh(
-        new THREE.SphereGeometry(0.28, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8 }),
-      );
-      drop.visible = false;
-      burnGroup.add(drop);
-      sprayDrops.push(drop);
-    }
-    burnGroup.add(houseBody, houseRoof, flameGroup);
-    scene.add(burnGroup);
-
-    // River + Drawbridge (Clickable!)
-    const river = new THREE.Mesh(
-      new THREE.BoxGeometry(7.5, 0.08, 12),
+    // Duck Pond + Rubber Duck
+    const pond = new THREE.Mesh(
+      new THREE.CylinderGeometry(POND_POS.radius, POND_POS.radius + 0.4, 0.14, 32),
       new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2 }),
     );
-    river.position.set(ZONES.bridge.x, 0.03, ZONES.bridge.z);
-    river.rotation.y = 0.4;
-    scene.add(river);
+    pond.position.set(POND_POS.x, 0.05, POND_POS.z);
+    scene.add(pond);
 
-    const bridgePivot = new THREE.Group();
-    bridgePivot.position.set(ZONES.bridge.x - 2.4, 0.22, ZONES.bridge.z);
-    const bridgeDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(5.2, 0.28, 3.6),
-      new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.6 }),
+    const rubberDuck = new THREE.Group();
+    const duckBody = new THREE.Mesh(
+      new THREE.SphereGeometry(0.9, 14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
     );
-    bridgeDeck.position.set(2.4, 0, 0);
-    bridgePivot.add(bridgeDeck);
-    tagInteractive(bridgePivot, 'bridge');
-    scene.add(bridgePivot);
-
-    // Rainbow Ramp
-    const ramp = new THREE.Mesh(
-      new THREE.BoxGeometry(3.8, 0.35, 5.0),
-      new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xf472b6, emissiveIntensity: 0.25 }),
+    duckBody.scale.set(1, 0.8, 1.2);
+    const duckHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
     );
-    ramp.position.set(ZONES.ramp.x, 0.65, ZONES.ramp.z);
-    ramp.rotation.x = -0.32;
-    ramp.rotation.y = Math.PI / 2;
-    scene.add(ramp);
-
-    // Track Switch Sign (Clickable!)
-    const switchSign = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.9, 0.9, 2.2, 6),
-      new THREE.MeshStandardMaterial({ color: 0xa855f7 }),
+    duckHead.position.set(0, 0.8, 0.55);
+    const duckBeak = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.45, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf97316 }),
     );
-    switchSign.position.set(ZONES.switch.x, 1.1, ZONES.switch.z);
-    tagInteractive(switchSign, 'switch');
-    scene.add(switchSign);
+    duckBeak.rotation.x = Math.PI / 2;
+    duckBeak.position.set(0, 0.75, 1.1);
+    rubberDuck.add(duckBody, duckHead, duckBeak);
+    rubberDuck.position.set(POND_POS.x, 0.5, POND_POS.z);
+    scene.add(rubberDuck);
 
-    // Crosswalk + Traffic Light (Clickable!) + Duck
-    for (let s = -2; s <= 2; s++) {
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 3.6), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-      bar.position.set(ZONES.crosswalk.x + s * 0.85, 0.07, ZONES.crosswalk.z);
-      scene.add(bar);
-    }
-    const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 3.8, 8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
-    tlPole.position.set(ZONES.crosswalk.x, 1.9, ZONES.crosswalk.z - 2.6);
-    const tlMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.9 });
-    const tlBulb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 14), tlMat);
-    tlBulb.position.set(ZONES.crosswalk.x, 3.9, ZONES.crosswalk.z - 2.6);
-    tagInteractive(tlPole, 'trafficLight');
-    tagInteractive(tlBulb, 'trafficLight');
-    scene.add(tlPole, tlBulb);
-
-    const duckGroup = new THREE.Group();
-    const duckBody = new THREE.Mesh(new THREE.SphereGeometry(0.48, 10, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
-    duckBody.position.y = 0.5;
-    duckGroup.add(duckBody);
-    scene.add(duckGroup);
-
-    // Sky Rings (5 glowing rainbow rings)
+    // 5 Big Aerial Sky Rings
     const ringMeshes = SKY_RINGS.map((ring) => {
       const m = new THREE.Mesh(
-        new THREE.TorusGeometry(2.4, 0.35, 12, 28),
-        new THREE.MeshStandardMaterial({ color: ring.colorHex, emissive: ring.colorHex, emissiveIntensity: 0.4 }),
+        new THREE.TorusGeometry(3.2, 0.46, 14, 32),
+        new THREE.MeshStandardMaterial({
+          color: ring.colorHex,
+          emissive: ring.colorHex,
+          emissiveIntensity: 0.35,
+          roughness: 0.3,
+        }),
       );
       m.position.set(ring.x, ring.y, ring.z);
+      m.rotation.y = ring.heading;
       scene.add(m);
       return { id: ring.id, mesh: m };
     });
 
-    // Clickable Clouds
-    const cloudGroup = new THREE.Group();
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
-    for (let i = 0; i < 4; i++) {
-      const c = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2), cloudMat);
-      c.position.set((i - 1.5) * 14, 15.5, i % 2 === 0 ? -12 : 12);
-      c.scale.set(1.6, 0.75, 1.1);
-      tagInteractive(c, 'cloud');
-      cloudGroup.add(c);
-    }
-    scene.add(cloudGroup);
-
-    // Destructible Props
-    const propsRuntime: PropRuntime[] = DESTRUCTIBLE_PROPS.map((p) => {
+    // Destructible Toy Props (Bowling Pins, Pastel Cube Towers, Balloons)
+    const propSpecs = buildToyProps();
+    const props: PropRuntime[] = propSpecs.map((spec) => {
       let mesh: THREE.Object3D;
-      if (p.kind === 'box') {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
-      } else if (p.kind === 'cone') {
-        mesh = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0xf97316 }));
+      if (spec.kind === 'pin') {
+        const pinGroup = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.44, 1.7, 12),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }),
+        );
+        const stripe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.34, 0.28, 12),
+          new THREE.MeshStandardMaterial({ color: 0xef4444 }),
+        );
+        stripe.position.y = 0.35;
+        pinGroup.add(body, stripe);
+        mesh = pinGroup;
+      } else if (spec.kind === 'cube') {
+        mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(1.8, 1.8, 1.8),
+          new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.45 }),
+        );
       } else {
-        mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75), new THREE.MeshStandardMaterial({ color: 0xfbbf24 }));
+        const bGroup = new THREE.Group();
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(1.05, 14, 14),
+          new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.25 }),
+        );
+        const stringMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 2.0, 6),
+          new THREE.MeshStandardMaterial({ color: 0xffffff }),
+        );
+        stringMesh.position.y = -1.4;
+        bGroup.add(sphere, stringMesh);
+        mesh = bGroup;
       }
-      mesh.position.set(p.x, 0.6, p.z);
+      mesh.position.set(spec.x, spec.y, spec.z);
       mesh.castShadow = true;
       scene.add(mesh);
-      return { mesh, homeX: p.x, homeZ: p.z, x: p.x, y: 0.6, z: p.z, vx: 0, vy: 0, vz: 0, respawnTimer: 0 };
+      return {
+        mesh,
+        kind: spec.kind,
+        homeX: spec.x,
+        homeY: spec.y,
+        homeZ: spec.z,
+        x: spec.x,
+        y: spec.y,
+        z: spec.z,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        rx: 0,
+        rz: 0,
+        hitTimer: 0,
+      };
     });
 
-    // Rain particles
-    const rainCount = 350;
-    const rainPos = new Float32Array(rainCount * 3);
-    for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 70;
-      rainPos[i * 3 + 1] = Math.random() * 26;
-      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 70;
+    // Particle Pool for Rainbow Trail, Confetti & Water Splashes
+    const particleGeo = new THREE.DodecahedronGeometry(0.38);
+    const particles: Particle[] = [];
+    for (let i = 0; i < 120; i++) {
+      const m = new THREE.Mesh(
+        particleGeo,
+        new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      );
+      m.visible = false;
+      scene.add(m);
+      particles.push({
+        mesh: m,
+        active: false,
+        life: 0,
+        maxLife: 1,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        gravity: 10,
+        baseScale: 1,
+      });
     }
-    const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    const rainPoints = new THREE.Points(
-      rainGeo,
-      new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.3, transparent: true, opacity: 0.8 }),
-    );
-    rainPoints.visible = false;
-    scene.add(rainPoints);
 
-    const vehicle = createVehicleRig();
-    scene.add(vehicle.root);
-
-    // Raycaster for direct 3D Easter Egg taps!
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let giraffeBounce = 0;
-    let treeShake = 0;
-
-    const handlePointerDown = (ev: PointerEvent) => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(scene.children, true);
-      for (const hit of hits) {
-        const egg = hit.object.userData.egg as EasterEggKind | undefined;
-        if (egg) {
-          if (egg === 'giraffe') giraffeBounce = 1.6;
-          if (egg === 'tree') treeShake = 1.6;
-          onEasterEggRef.current(egg);
-          break;
-        }
+    let particleCursor = 0;
+    const spawnParticles = (
+      px: number,
+      py: number,
+      pz: number,
+      count: number,
+      colors: number[],
+      speedSpread: number,
+      upSpeed: number,
+      gravity = 14,
+      scale = 1,
+    ) => {
+      for (let i = 0; i < count; i++) {
+        const p = particles[particleCursor];
+        particleCursor = (particleCursor + 1) % particles.length;
+        p.active = true;
+        p.life = 0;
+        p.maxLife = 0.55 + Math.random() * 0.45;
+        p.vx = (Math.random() - 0.5) * speedSpread;
+        p.vy = upSpeed * (0.6 + Math.random() * 0.7);
+        p.vz = (Math.random() - 0.5) * speedSpread;
+        p.gravity = gravity;
+        p.baseScale = scale;
+        (p.mesh.material as THREE.MeshBasicMaterial).color.setHex(colors[i % colors.length]);
+        p.mesh.position.set(px, py, pz);
+        p.mesh.scale.setScalar(scale);
+        p.mesh.visible = true;
       }
     };
-    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+
+    const vehicle = createStuntVehicle();
+    scene.add(vehicle.root);
+    scene.add(vehicle.shadowBlob);
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
@@ -683,7 +503,16 @@ export function CityScene3D({ state, onEasterEgg, onPropHit }: CityScene3DProps)
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let lastResetCounter = stateRef.current.resetCounter;
+    let lastBurstCounter = stateRef.current.celebrateBurstCounter;
+    let lastEventRef = stateRef.current.lastEvent;
+    let trailAccum = 0;
+    let squashSpring = 0;
+    let shakeTimer = 0;
     const targetCamPos = new THREE.Vector3();
+
+    const rainbowColors = [0xef4444, 0xf97316, 0xfacc15, 0x22c55e, 0x38bdf8, 0xa855f7];
+    const waterColors = [0x38bdf8, 0x7dd3fc, 0xffffff];
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -693,146 +522,189 @@ export function CityScene3D({ state, onEasterEgg, onPropHit }: CityScene3DProps)
 
       const s = stateRef.current;
 
-      // Vehicle position, heading, altitude & mode
+      // Trigger resets
+      if (s.resetCounter !== lastResetCounter) {
+        lastResetCounter = s.resetCounter;
+        for (const pr of props) {
+          pr.x = pr.homeX;
+          pr.y = pr.homeY;
+          pr.z = pr.homeZ;
+          pr.vx = 0;
+          pr.vy = 0;
+          pr.vz = 0;
+          pr.rx = 0;
+          pr.rz = 0;
+          pr.hitTimer = 0;
+          pr.mesh.rotation.set(0, 0, 0);
+        }
+        spawnParticles(s.x, s.altitude + 2, s.z, 18, rainbowColors, 12, 8);
+      }
+
+      if (s.celebrateBurstCounter !== lastBurstCounter) {
+        lastBurstCounter = s.celebrateBurstCounter;
+        spawnParticles(s.x, s.altitude + 2.8, s.z, 22, rainbowColors, 14, 12);
+        squashSpring = 0.25;
+      }
+
+      if (s.lastEvent && s.lastEvent !== lastEventRef) {
+        lastEventRef = s.lastEvent;
+        if (s.lastEvent.type === 'rampLaunch') {
+          spawnParticles(s.x, s.altitude + 1, s.z, 24, rainbowColors, 14, 10, 8, 1.2);
+          squashSpring = 0.35;
+          shakeTimer = 0.22;
+        } else if (s.lastEvent.type === 'skyRing') {
+          spawnParticles(s.lastEvent.ring.x, s.lastEvent.ring.y, s.lastEvent.ring.z, 28, rainbowColors, 18, 10, 6, 1.3);
+          squashSpring = 0.25;
+        } else if (s.lastEvent.type === 'splash') {
+          spawnParticles(s.x, 0.8, s.z, 22, waterColors, 14, 11, 20, 1.1);
+        } else if (s.lastEvent.type === 'landed') {
+          spawnParticles(s.x, 0.5, s.z, 14, [0xffffff, 0xfef08a], 12, 5, 16, 0.9);
+          squashSpring = -0.28;
+          shakeTimer = 0.16;
+        }
+      }
+
+      // Squash-and-stretch decay
+      squashSpring *= Math.max(0, 1 - dt * 10);
+      const scaleY = 1 + squashSpring;
+      const scaleXZ = 1 - squashSpring * 0.45;
+      vehicle.bodyTiltGroup.scale.set(scaleXZ, scaleY, scaleXZ);
+
+      // Update vehicle transforms
       vehicle.root.position.set(s.x, s.altitude, s.z);
       vehicle.root.rotation.y = s.heading;
+      vehicle.bodyTiltGroup.rotation.z = s.turnBank;
+      vehicle.bodyTiltGroup.rotation.x = s.pitchTilt;
+
+      vehicle.shadowBlob.position.set(s.x, 0.06, s.z);
+      const shadowScale = Math.max(0.45, 1 - s.altitude * 0.04);
+      vehicle.shadowBlob.scale.setScalar(shadowScale);
+
       vehicle.paintMat.color.set(s.bodyColor);
       vehicle.busGroup.visible = s.vehicleMode === 'bus';
       vehicle.metroGroup.visible = s.vehicleMode === 'metro';
       vehicle.hotdogGroup.visible = s.vehicleMode === 'hotdog';
-      vehicle.firebusGroup.visible = s.vehicleMode === 'firebus';
-      vehicle.extraCars[0].visible = s.carCount >= 2;
-      vehicle.extraCars[1].visible = s.carCount >= 3;
-      vehicle.mudGroup.visible = s.dirtLevel > 0;
-      vehicle.beaconMat.emissive.setHex(Math.floor(elapsed * 5) % 2 === 0 ? 0xef4444 : 0x38bdf8);
+      vehicle.rocketGroup.visible = s.vehicleMode === 'rocket';
 
-      // Wings deploy animation
+      // Wings deploy
       const wingTarget = s.isFlying ? 1 : 0.01;
-      const nextWing = vehicle.leftWing.scale.x + (wingTarget - vehicle.leftWing.scale.x) * Math.min(1, dt * 8);
+      const nextWing = vehicle.leftWing.scale.x + (wingTarget - vehicle.leftWing.scale.x) * Math.min(1, dt * 10);
       vehicle.leftWing.scale.x = nextWing;
       vehicle.rightWing.scale.x = nextWing;
       vehicle.leftWing.visible = nextWing > 0.05;
       vehicle.rightWing.visible = nextWing > 0.05;
 
-      // Door & wipers & wheels
-      const doorTargetZ = s.doorsOpen ? 1.55 : 0.8;
-      vehicle.busDoor.position.z += (doorTargetZ - vehicle.busDoor.position.z) * Math.min(1, dt * 8);
       for (const w of vehicle.wheels) {
         w.rotation.x += s.speed * 1.4 * dt;
       }
-      const wiperAngle = s.wipersOn ? Math.sin(elapsed * 7) * 0.55 : 0;
-      vehicle.wiperLeft.rotation.z = wiperAngle;
-      vehicle.wiperRight.rotation.z = wiperAngle;
 
-      // Drawbridge animation
-      const bridgeTargetRot = s.bridgeDown ? 0 : 0.95;
-      bridgePivot.rotation.z += (bridgeTargetRot - bridgePivot.rotation.z) * Math.min(1, dt * 6);
-
-      // Traffic light & duck
-      tlMat.color.setHex(s.trafficLightRed ? 0xef4444 : 0x22c55e);
-      tlMat.emissive.setHex(s.trafficLightRed ? 0xef4444 : 0x22c55e);
-      const duckZ = s.trafficLightRed ? Math.sin(elapsed * 2) * 2.2 : -2.2;
-      duckGroup.position.set(ZONES.crosswalk.x, Math.abs(Math.sin(elapsed * 7)) * (s.trafficLightRed ? 0.14 : 0), ZONES.crosswalk.z + duckZ);
-
-      // Fire & Water Spray & Bubbles
-      flameGroup.visible = s.fireActive;
-      if (s.fireActive) {
-        flameGroup.scale.y = 0.85 + Math.sin(elapsed * 10) * 0.25;
+      // Trail particles during flight or turbo!
+      trailAccum += dt * (s.isFlying || s.turboTimer > 0 ? 35 : s.speed > 7 ? 14 : 0);
+      while (trailAccum >= 1) {
+        trailAccum -= 1;
+        const backX = s.x - Math.sin(s.heading) * 2.2;
+        const backZ = s.z - Math.cos(s.heading) * 2.2;
+        if (s.isFlying || s.turboTimer > 0) {
+          spawnParticles(backX, s.altitude + 1.0, backZ, 1, rainbowColors, 2.5, 1.5, 2, 0.9);
+        } else {
+          spawnParticles(backX, 0.35, backZ, 1, [0xffffff, 0xe2e8f0], 2.0, 2.5, 8, 0.55);
+        }
       }
-      sprayDrops.forEach((drop, idx) => {
-        drop.visible = s.sprayEffectTimer > 0;
-        if (s.sprayEffectTimer > 0) {
-          drop.position.set(Math.sin(elapsed * 6 + idx) * 1.6, 1.5 + ((elapsed * 4 + idx) % 2.4), Math.cos(elapsed * 6 + idx) * 1.6);
-        }
-      });
-      bubbles.forEach((b, idx) => {
-        b.visible = s.washEffectTimer > 0;
-        if (s.washEffectTimer > 0) {
-          b.position.y = 0.8 + ((elapsed * 2 + idx * 0.4) % 3.2);
-        }
-      });
 
-      // Sky Rings rotate
+      // Rubber duck bob in pond
+      rubberDuck.position.y = 0.5 + Math.sin(elapsed * 3) * 0.14;
+      rubberDuck.rotation.y = Math.sin(elapsed * 0.8) * 0.5;
+
+      // Sky Rings spin
       for (const rm of ringMeshes) {
-        rm.mesh.rotation.y += dt * 1.4;
+        rm.mesh.rotation.z += dt * 1.2;
         const collected = s.collectedRings.includes(rm.id);
-        rm.mesh.scale.setScalar(collected ? 0.35 : 1.0);
+        rm.mesh.scale.setScalar(collected ? 0.3 : 1.0);
       }
 
-      // Easter Egg animations
-      if (giraffeNeck) {
-        giraffeBounce = Math.max(0, giraffeBounce - dt);
-        giraffeNeck.rotation.x = giraffeBounce > 0 ? Math.sin(giraffeBounce * 12) * 0.35 : 0;
-      }
-      if (parkTree) {
-        treeShake = Math.max(0, treeShake - dt);
-        parkTree.rotation.z = treeShake > 0 ? Math.sin(treeShake * 18) * 0.2 : 0;
-      }
-
-      // Destructible props collision & respawn physics
-      for (const pr of propsRuntime) {
-        if (pr.respawnTimer > 0) {
-          pr.respawnTimer -= dt;
-          if (pr.respawnTimer <= 0) {
+      // Toy Props collisions & tumble physics
+      for (const pr of props) {
+        if (pr.hitTimer > 0) {
+          pr.hitTimer -= dt;
+          if (pr.hitTimer <= 0) {
             pr.x = pr.homeX;
-            pr.y = 0.6;
+            pr.y = pr.homeY;
             pr.z = pr.homeZ;
             pr.vx = 0;
             pr.vy = 0;
             pr.vz = 0;
+            pr.rx = 0;
+            pr.rz = 0;
             pr.mesh.rotation.set(0, 0, 0);
           } else {
-            pr.vy -= 18 * dt;
+            pr.vy -= (pr.kind === 'balloon' ? -6 : 22) * dt;
             pr.x += pr.vx * dt;
-            pr.y = Math.max(0.4, pr.y + pr.vy * dt);
+            pr.y = Math.max(0.55, pr.y + pr.vy * dt);
             pr.z += pr.vz * dt;
-            if (pr.y <= 0.45) {
-              pr.vx *= 0.88;
-              pr.vz *= 0.88;
+            if (pr.y <= 0.6 && pr.vy < 0) {
+              pr.vy = -pr.vy * 0.35;
+              pr.vx *= 0.8;
+              pr.vz *= 0.8;
             }
-            pr.mesh.rotation.x += pr.vx * 0.3 * dt;
-            pr.mesh.rotation.z += pr.vz * 0.3 * dt;
+            pr.mesh.rotation.x += pr.rx * dt;
+            pr.mesh.rotation.z += pr.rz * dt;
           }
-        } else if (s.altitude < 1.5 && s.speed > 1.2 && distance2D(s.x, s.z, pr.x, pr.z) < 2.1) {
-          const dx = pr.x - s.x || 0.5;
-          const dz = pr.z - s.z || 0.5;
-          const len = Math.hypot(dx, dz) || 1;
-          pr.vx = (dx / len) * 11;
-          pr.vy = 7.5;
-          pr.vz = (dz / len) * 11;
-          pr.respawnTimer = 7.5;
-          onPropHitRef.current();
+        } else {
+          if (pr.kind === 'balloon') {
+            pr.y = pr.homeY + Math.sin(elapsed * 2.5 + pr.homeX) * 0.35;
+          }
+          const hitDist = distance2D(s.x, s.z, pr.x, pr.z);
+          const hitAlt = Math.abs(s.altitude + 1.2 - pr.y);
+          if (hitDist < 2.6 && hitAlt < 2.4 && s.speed > 1.5) {
+            const dx = pr.x - s.x || 0.3;
+            const dz = pr.z - s.z || 0.3;
+            const len = Math.hypot(dx, dz) || 1;
+            pr.vx = (dx / len) * (10 + s.speed * 0.55);
+            pr.vz = (dz / len) * (10 + s.speed * 0.55);
+            pr.vy = pr.kind === 'balloon' ? 10 : 8.5 + Math.random() * 4;
+            pr.rx = (Math.random() - 0.5) * 14;
+            pr.rz = (Math.random() - 0.5) * 14;
+            pr.hitTimer = 8.0;
+            shakeTimer = 0.14;
+            spawnParticles(pr.x, pr.y + 0.5, pr.z, 10, rainbowColors, 10, 8);
+            onToyHitRef.current();
+          }
         }
         pr.mesh.position.set(pr.x, pr.y, pr.z);
       }
 
-      // Weather & Night lighting
-      const isNight = s.weather === 'night';
-      const isRain = s.weather === 'rainy';
-      const skyHex = isNight ? 0x0f172a : isRain ? 0x94a3b8 : 0xdbeafe;
-      (scene.background as THREE.Color).setHex(skyHex);
-      if (scene.fog instanceof THREE.Fog) scene.fog.color.setHex(skyHex);
-      hemiLight.intensity = isNight ? 0.5 : isRain ? 0.85 : 1.15;
-      sunLight.intensity = isNight ? 0.35 : isRain ? 0.7 : 1.35;
-      vehicle.headlightGlow.opacity = s.headlightsOn || isNight ? 0.42 : 0.06;
-
-      rainPoints.visible = isRain;
-      if (isRain) {
-        const attr = rainGeo.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < rainCount; i++) {
-          let y = attr.getY(i) - dt * 18;
-          if (y < 0) y = 26;
-          attr.setY(i, y);
+      // Update active particles
+      for (const p of particles) {
+        if (!p.active) continue;
+        p.life += dt;
+        if (p.life >= p.maxLife) {
+          p.active = false;
+          p.mesh.visible = false;
+          continue;
         }
-        attr.needsUpdate = true;
+        p.vy -= p.gravity * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y = Math.max(0.2, p.mesh.position.y + p.vy * dt);
+        p.mesh.position.z += p.vz * dt;
+        const shrink = 1 - p.life / p.maxLife;
+        p.mesh.scale.setScalar(p.baseScale * shrink);
       }
 
-      // Smooth follow camera (higher & wider when flying!)
-      const camHeight = s.isFlying ? 21 : 16.5;
-      const camBack = s.isFlying ? 27 : 22;
-      targetCamPos.set(s.x * 0.65, camHeight, s.z * 0.65 + camBack);
-      camera.position.lerp(targetCamPos, Math.min(1, dt * 3.5));
-      camera.lookAt(s.x * 0.85, s.altitude * 0.6 + 1, s.z * 0.85);
+      // Smooth arcade camera + subtle bump shake
+      shakeTimer = Math.max(0, shakeTimer - dt);
+      const shakeX = shakeTimer > 0 ? (Math.random() - 0.5) * 0.5 : 0;
+      const shakeY = shakeTimer > 0 ? (Math.random() - 0.5) * 0.5 : 0;
+
+      const camBack = s.isFlying ? 25 : 19;
+      const camHeight = s.isFlying ? 15 + s.altitude * 0.75 : 12.5;
+      const backX = s.x - Math.sin(s.heading) * camBack;
+      const backZ = s.z - Math.cos(s.heading) * camBack;
+
+      targetCamPos.set(backX * 0.72 + s.x * 0.28, camHeight, backZ * 0.72 + s.z * 0.28);
+      camera.position.lerp(targetCamPos, Math.min(1, dt * 4.5));
+      camera.position.x += shakeX;
+      camera.position.y += shakeY;
+      camera.lookAt(s.x, s.altitude * 0.7 + 1.2, s.z);
 
       renderer.render(scene, camera);
     };
@@ -841,7 +713,6 @@ export function CityScene3D({ state, onEasterEgg, onPropHit }: CityScene3DProps)
 
     return () => {
       cancelAnimationFrame(rafId);
-      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
       resizeObserver.disconnect();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
