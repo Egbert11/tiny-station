@@ -9,7 +9,7 @@ describe('tiny-station simulation', () => {
     expect(state.doorsOpen).toBe(false);
 
     state = { ...state, speed: 1 };
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 240; i++) {
       state = stepStationSim(state, 0.05);
       if (state.stationIndex === 1) break;
     }

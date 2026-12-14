@@ -33,7 +33,7 @@ export function TransitStage({
         ? 'from-sky-400 via-sky-200 to-emerald-100'
         : 'from-sky-300 via-amber-50 to-emerald-100';
 
-  const scrollOffset = (state.segmentProgress * 360) % 120;
+  const scrollOffset = (state.segmentProgress * 720) % 120;
 
   return (
     <div className={`relative w-full flex-1 overflow-hidden bg-gradient-to-b ${bgGradient} transition-colors duration-500`}>

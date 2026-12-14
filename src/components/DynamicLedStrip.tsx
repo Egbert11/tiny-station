@@ -43,12 +43,25 @@ export function DynamicLedStrip({
 
           return (
             <div key={st.name} className="relative flex min-w-[68px] flex-1 flex-col items-center">
-              {/* Connecting Track Line */}
+              {/* Connecting Track Line + Moving Train/Bus Marker */}
               {idx < line.stations.length - 1 && (
                 <div
                   style={{ backgroundColor: line.color }}
                   className="absolute left-1/2 top-5 h-2 w-full opacity-80"
-                />
+                >
+                  {((state.direction === 1 && idx === state.stationIndex) ||
+                    (state.direction === -1 && idx === state.stationIndex - 1)) &&
+                    state.segmentProgress > 0 && (
+                      <div
+                        style={{
+                          left: `${(state.direction === 1 ? state.segmentProgress : 1 - state.segmentProgress) * 100}%`,
+                        }}
+                        className="absolute -top-3.5 -translate-x-1/2 text-base drop-shadow"
+                      >
+                        {line.kind === 'metro' ? '🚇' : '🚌'}
+                      </div>
+                    )}
+                </div>
               )}
 
               {/* Target Rider Marker */}

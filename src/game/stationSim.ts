@@ -97,8 +97,8 @@ export function stepStationSim(state: StationSimState, dtSeconds: number): Stati
     return state.lastEvent ? { ...state, lastEvent: null } : state;
   }
 
-  // Depart from station hold once doors are closed and throttle is up
-  const rate = (line.kind === 'metro' ? 0.34 : 0.28) * activeThrottle;
+  // Depart from station hold once doors are closed and throttle is up (~11-14s per station)
+  const rate = (line.kind === 'metro' ? 0.095 : 0.078) * activeThrottle;
   const nextProgress = state.segmentProgress + rate * dt;
 
   if (nextProgress >= 1) {
