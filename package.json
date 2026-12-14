@@ -1,5 +1,5 @@
 {
-  "name": "tiny-transit",
+  "name": "tiny-station",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -11,17 +11,17 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "canvas-confetti": "^1.9.4",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.183.2"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.183.1",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
