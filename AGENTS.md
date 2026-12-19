@@ -1,20 +1,16 @@
-# tiny-station (小小站长 · 城市地铁与公交)
+# tiny-station (小小站长 · 广州公交 327 路模拟驾驶)
 
 ## 项目定位
-- 面向喜爱地铁公交线路、对站名认字和不同城市地理充满兴趣的儿童（适配 iPad Safari 与触控平板）。
-- 核心玩法：6 座城市（深圳、广州、北京、上海、香港、成都）真实涂装地铁线与明星公交线；2.5D 轨道站台与屏蔽门滑开动画 + 车厢动态 LED 闪灯线路图 + 换乘站一线切换 + 小乘客认字找站任务 + 有声城市站名认字图鉴与听音找字小游戏。
-- 技术栈：React 19 + TypeScript + Vite 8 + Tailwind CSS 4 + `canvas-confetti` + `vite-plugin-pwa` + Vitest + `oxlint`。
+- 当前版本已切换为「广州公交 327 路模拟驾驶」（萝岗香雪 ⇄ 长岭居，纯电动公交车，Three.js 3D 场景）。
+- 核心特性：去程/返程 23 站配置、嵌入 WGS84 OSM 道路参考快照与可折叠导航地图、三语报站（粤语/普通话/英文）、晴天/黄昏/雷阵雨天气与雨刮系统、AI 车流与红绿灯、港湾停靠与服务安全分结算、键鼠与触控按钮操作。
+- 技术栈：Vite 8 + TypeScript + Three.js (`0.160.0`) + `vite-plugin-pwa` + Vitest + `oxlint`。
 
 ## 目录结构
-- `src/data/cities.ts`：6 座城市真实地铁/公交线路数据（线路色、站名汉字、拼音、英文、地标、趣味小百科与换乘映射）
-- `src/game/`：列车/公交运行状态机（区间移动、对齐进站、屏蔽门开关、双向折返、换乘、认字乘客送达）
-- `src/utils/audio.ts`：真实地铁/公交叮咚报站提示音 + 普通话/英文/粤语（广深港可选）语音播报
-- `src/components/`：
-  - `TransitStage.tsx`：2.5D 列车/巴士动态驶入站台、玻璃屏蔽门/车门滑开、城市地标天际线与站台大汉字牌
-  - `DynamicLedStrip.tsx`：车厢顶部真实动态闪灯线路图（支持点站名朗读与换乘站直切）
-  - `DriverConsole.tsx`：简洁拟物推进杆、屏蔽门按钮、报站喇叭与小乘客问路卡
-  - `StationAtlas.tsx`：全城市有声线路认字图鉴 + 听音找站牌小游戏
-  - `CityLineDrawer.tsx`：城市与地铁/公交线路选择面板
+- `index.html`：主页面结构、样式、开始菜单、HUD 与结算界面
+- `src/main.ts`：Vite 入口，引入 `src/bus327.js`
+- `src/bus327.js`：327 路 3D 模拟驾驶完整逻辑与嵌入 WGS84 线路快照（本地打包 Three.js，不依赖外部 CDN importmap）
+- `src/bus327.d.ts`：`./bus327.js` 的 TypeScript 模块声明
+- `src/bus327.test.ts`：页面与核心资源集成校验测试
 - `.github/workflows/deploy.yml`：推送 `main` 后自动执行 `test -> lint -> build -> SSH/tar 部署 dist/`
 
 ## 常用命令
@@ -26,6 +22,5 @@
 
 ## 本项目约定与已知坑点
 - **构建门禁**：每次提交前必须确保 `npm test`、`npm run lint`、`npm run build` 全部通过。
-- **语音播报**：iPad Safari 下 `speechSynthesis` 和 `AudioContext` 需由用户点击按钮触发激活。
-- **站名数据准确性**：所有城市线路色、站名汉字与换乘关系均需保持真实准确，方便小朋友建立正确地理与识字认知。
-- **部署安全**：腾讯云服务器信息全走 GitHub Secrets（`SERVER_HOST` / `SERVER_PORT` / `SERVER_USER` / `SERVER_SSH_KEY` / `SERVER_DEPLOY_PATH`），严禁写入仓库。
+- **数据来源声明**：线路参考使用嵌入的 WGS84 OSM 快照（2026-12-07），仅作游戏演示，不可据此乘车。
+- **部署安全**：服务器信息全走 GitHub Secrets（`SERVER_HOST` / `SERVER_PORT` / `SERVER_USER` / `SERVER_SSH_KEY` / `SERVER_DEPLOY_PATH`），严禁写入仓库。

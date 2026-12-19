@@ -1,13 +1,153 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <title>Tiny Station · 小小站长城市地铁公交</title>
-  </head>
-  <body class="bg-slate-50 select-none overflow-hidden touch-manipulation">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+<title>广州公交 327 路模拟驾驶</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#fff;user-select:none}
+canvas#gl{position:fixed;inset:0;display:block}
+#drops{position:fixed;inset:0;pointer-events:none;display:none}
+.panel{background:rgba(8,14,22,.72);border:1px solid rgba(120,200,255,.25);border-radius:10px;backdrop-filter:blur(4px)}
+#menu{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#103a2a 0%,#06120d 70%)}
+#menu .box{width:min(880px,94vw);padding:26px 30px}
+#menu h1{font-size:32px;letter-spacing:2px}
+#menu h1 b{display:inline-block;background:#18a058;padding:2px 14px;border-radius:6px;margin-right:10px;font-family:Consolas,monospace}
+#menu .sub{opacity:.7;margin:6px 0 18px}
+.row{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0}
+.opt{flex:1;min-width:230px;padding:14px;border-radius:10px;border:2px solid rgba(255,255,255,.15);cursor:pointer;background:rgba(255,255,255,.04);transition:.15s}
+.opt:hover{border-color:#5fd39a}
+.opt.sel{border-color:#2fe08a;background:rgba(47,224,138,.12)}
+.opt h3{font-size:17px;margin-bottom:6px}
+.opt p{font-size:12px;opacity:.75;line-height:1.6}
+.lbl{font-size:13px;opacity:.8;margin-top:14px}
+#startBtn{margin-top:18px;width:100%;padding:14px;font-size:20px;border:0;border-radius:10px;background:linear-gradient(90deg,#18a058,#2fbf71);color:#fff;cursor:pointer;font-weight:bold;letter-spacing:4px}
+.keys{font-size:12px;opacity:.7;line-height:1.8;margin-top:12px}
+.keys kbd{background:#223;border:1px solid #556;border-radius:4px;padding:0 6px;font-family:Consolas,monospace}
+#hud{position:fixed;inset:0;pointer-events:none;display:none;z-index:10}
+#top{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:0;align-items:stretch;overflow:hidden}
+#top>div{padding:8px 16px;border-right:1px solid rgba(255,255,255,.12);white-space:nowrap}
+#top>div:last-child{border-right:0}
+#top .k{font-size:11px;opacity:.65}
+#top .v{font-size:18px;font-weight:bold}
+#routeNo{background:#18a058;font-family:Consolas,monospace;font-size:28px!important;display:flex;align-items:center}
+#score.v{color:#7dffb0}
+#prog{position:absolute;left:10px;top:10px;width:250px;max-height:44vh;padding:8px 10px;overflow:hidden}
+#prog .t{font-size:12px;opacity:.75;margin-bottom:4px}
+#prog ul{list-style:none;position:relative;transition:transform .4s}
+#prog li{font-size:12px;padding:2px 0 2px 18px;position:relative;opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prog li:before{content:"";position:absolute;left:4px;top:7px;width:8px;height:8px;border-radius:50%;background:#888}
+#prog li:after{content:"";position:absolute;left:7px;top:15px;width:2px;height:12px;background:#555}
+#prog li:last-child:after{display:none}
+#prog li.done{opacity:.4;text-decoration:line-through}
+#prog li.done:before{background:#2fbf71}
+#prog li.missed:before{background:#e55}
+#prog li.next{opacity:1;color:#ffd54a;font-weight:bold}
+#prog li.next:before{background:#ffd54a;box-shadow:0 0 8px #ffd54a}
+#prog li.cur{opacity:1;color:#7dffb0;font-weight:bold}
+#prog li.cur:before{background:#7dffb0}
+#prog .bar{height:4px;background:#333;border-radius:2px;margin:6px 0 2px}
+#prog .bar i{display:block;height:100%;background:linear-gradient(90deg,#2fbf71,#ffd54a);border-radius:2px;width:0}
+#dash{position:absolute;right:10px;bottom:10px;width:300px;padding:8px 10px}
+#gauge{display:block;width:280px;height:150px}
+#dash .ind{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+#dash .ind span{font-size:12px;padding:2px 6px;border-radius:4px;background:#1b2530;opacity:.55}
+#dash .ind span.on{opacity:1;background:#0f6d3e}
+#dash .ind span.warn{opacity:1;background:#8a5a00}
+#dash .ind span.bad{opacity:1;background:#9b1c1c}
+#sub{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);text-align:center;max-width:70vw;padding:10px 18px;display:none}
+#sub div{font-size:16px;line-height:1.6}
+#sub .yue{color:#ffd54a}#sub .en{color:#9fd7ff;font-size:14px}
+#toasts{position:absolute;right:10px;top:84px;width:280px;display:flex;flex-direction:column;gap:6px}
+.toast{padding:7px 12px;border-radius:8px;font-size:13px;animation:fin .25s}
+.toast.bad{background:rgba(160,30,30,.85)}.toast.info{background:rgba(20,90,140,.85)}.toast.good{background:rgba(20,120,60,.85)}
+@keyframes fin{from{opacity:0;transform:translateX(30px)}}
+.mlabel{position:absolute;font-size:11px;background:rgba(0,0,0,.6);padding:1px 6px;border-radius:4px;display:none}
+.mframe{position:absolute;border:3px solid #111;border-radius:10px;box-shadow:0 0 0 1px #555;display:none}
+#help{position:absolute;left:10px;bottom:10px;font-size:11px;opacity:.75;line-height:1.7;padding:6px 10px;max-width:420px}
+#btns{position:absolute;left:10px;bottom:120px;display:grid;grid-template-columns:repeat(4,64px);gap:6px;pointer-events:auto}
+#btns button{height:44px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(10,20,30,.65);color:#fff;font-size:12px;touch-action:none}
+#btns button:active,#btns button.on{background:rgba(47,191,113,.6)}
+#btns .big{grid-column:span 2}
+#result{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:60;background:rgba(0,0,0,.6)}
+#result .box{width:min(560px,92vw);padding:24px}
+#result h2{margin-bottom:10px}
+#result table{width:100%;font-size:14px;border-collapse:collapse;margin:10px 0}
+#result td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.1)}
+#result button{width:100%;padding:12px;border:0;border-radius:8px;background:#18a058;color:#fff;font-size:17px;cursor:pointer}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5}
+
+#top{left:204px;right:10px;transform:none;justify-content:space-between}#top>div{padding:7px 8px;min-width:0}#top .v{font-size:14px;max-width:220px;overflow:hidden;text-overflow:ellipsis}#top .k{font-size:10px}#routeNo{font-size:22px!important}#prog{width:184px;max-height:35vh}#prog .t{font-size:10px}#prog li{font-size:11px}#toasts{top:76px;right:316px;width:250px}
+#navmap{position:absolute;right:10px;top:76px;width:292px;padding:8px;pointer-events:auto;font-size:11px;z-index:14}#navmap summary{cursor:pointer;font-weight:bold;color:#83edda}#navmap canvas{display:block;width:100%;height:190px;cursor:zoom-in;touch-action:none;border-radius:6px;background:#0b1721;margin:5px 0}#navmap button{background:#193647;color:#fff;border:1px solid #55727d;padding:3px 7px;cursor:pointer;border-radius:4px}#navmap a,.dataNote a{color:#8edfff}#navInfo{line-height:1.65}#navTip{min-height:30px;color:#ffd38a;line-height:1.4}#navmap.big{position:fixed;left:8vw;right:8vw;top:8vh;width:auto;max-height:86vh;overflow:auto;background:rgba(8,20,30,.97)}#navmap.big canvas{height:58vh;cursor:zoom-out}.dataNote{font-size:12px;line-height:1.65;color:#cbd8d8;margin-top:10px}.mapLegend{font-size:10px;color:#c2d0d8;line-height:1.5}
+@media(max-width:1100px){#top .v{font-size:12px;max-width:145px}#top>div{padding:6px}#top>div:nth-child(2){display:none}#navmap{width:240px}#navmap canvas{height:150px}#toasts{right:260px;width:210px}}
+@media(max-width:700px){#top{left:8px;right:8px;top:6px}#top .v{max-width:140px;font-size:11px}#top>div:last-child{display:none}#prog{top:60px;width:125px;max-height:22vh}#prog li{font-size:10px}#navmap{top:60px;right:6px;width:178px;font-size:10px}#navmap canvas{height:125px}#navInfo{line-height:1.3}#dash{width:185px}#gauge{width:165px;height:90px}#btns{grid-template-columns:repeat(4,46px);bottom:85px;gap:3px}#btns button{height:34px;font-size:10px}#help{display:none}#toasts{right:8px;top:auto;bottom:145px;width:200px}#sub{bottom:210px}#menu .box{padding:14px;max-height:96vh;overflow:auto}#menu h1{font-size:23px}.opt{min-width:180px;padding:8px}#top>div:nth-child(5){display:none}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="drops"></canvas>
+<div id="flash"></div>
+
+<div id="menu"><div class="box panel">
+  <h1><b>327</b>广州公交模拟驾驶</h1>
+  <div class="sub">黄埔区 · 萝岗香雪 ⇄ 长岭居 · 纯电动公交车 · 三语报站</div>
+  <div class="lbl">① 选择行驶方向</div>
+  <div class="row" id="dirOpts">
+    <div class="opt sel" data-v="1"><h3>去程 ▶ 长岭路（贤江西）总站</h3><p>萝岗香雪（梅花世界）总站 发车，经香雪大道、开萝大道、水元东路、长贤路、萝岭路、岭头，共 23 站</p></div>
+    <div class="opt" data-v="2"><h3>返程 ▶ 萝岗香雪（梅花世界）总站</h3><p>长岭路（贤江西）总站 发车，经贤江西、长岭居（山景城）、岭头、萝岭路、开萝大道，共 23 站</p></div>
+  </div>
+  <div class="lbl">② 选择天气 / 时段</div>
+  <div class="row" id="wxOpts">
+    <div class="opt sel" data-v="sunny"><h3>☀ 晴天午后</h3><p>能见度高，适合熟悉线路</p></div>
+    <div class="opt" data-v="dusk"><h3>🌇 黄昏晚高峰</h3><p>夕阳低照，路灯与楼宇亮灯，车流更密</p></div>
+    <div class="opt" data-v="rain"><h3>⛈ 岭南雷阵雨</h3><p>湿滑路面反光、雨刮器、雷电，制动距离变长</p></div>
+  </div>
+  <div class="keys">
+    <kbd>W/↑</kbd> 电门 <kbd>S/↓/空格</kbd> 刹车 <kbd>A D/← →</kbd> 转向 <kbd>G</kbd> 挡位 D/N/R <kbd>1</kbd> 前门 <kbd>2</kbd> 后门
+    <kbd>Q</kbd>/<kbd>E</kbd> 左/右转向灯 <kbd>H</kbd> 喇叭 <kbd>R</kbd> 雨刮 <kbd>C</kbd> 切换视角 <kbd>M</kbd> 后视镜 <kbd>F</kbd> 切换天气<br>
+    规则：进站前打右灯驶入港湾 → 车头对准站牌停稳 → 开前门上客 / 后门下客 → 关门 → 打左灯出站。
+  </div>
+  <div class="dataNote">真实道路参考 / 非实景测绘 · WGS84 OSM 快照（2026-12-07）。场景、路幅、信号灯、客流均为游戏演示，不代表实际道路设施。23站名称按游戏设定保留，不能据此乘车。去程尾段为有向道路图推定，未核验转向限制；返程原 relation 仅18站，缺贤江西等绕行，当前保留明确示意站位（可偏离参考约926m），未冒充精确返程。水东街口、北师大学校等新增站名与站位未核实；所有停靠点为游戏投影。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors / ODbL</a></div>
+  <button id="startBtn">发 车</button>
+</div></div>
+
+<div id="hud">
+  <div id="top" class="panel">
+    <div id="routeNo" class="v">327</div>
+    <div><div class="k" id="dirLbl">开往</div><div class="v" id="terminus">-</div></div>
+    <div><div class="k">下一站</div><div class="v" id="nextSt">-</div></div>
+    <div><div class="k">距离</div><div class="v" id="nextDist">-</div></div>
+    <div><div class="k">服务安全分</div><div class="v" id="score">100</div></div>
+    <div><div class="k">运营时间</div><div class="v" id="clock">00:00</div></div>
+  </div>
+  <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><ul id="stList"></ul></div>
+  <details id="navmap" class="panel" open><summary>327 导航地图 · 可折叠</summary><div style="margin-top:5px"><button id="mapMode">全线</button> <button id="mapMinus" aria-label="缩小地图">−</button> <button id="mapPlus" aria-label="放大地图">＋</button> <button id="mapExpand">展开大图</button></div><canvas id="routeMap" aria-label="WGS84线路与车辆实时位置"></canvas><div id="navInfo"></div><div id="navTip">点击/悬停站点编号查看全名与定位质量</div><div class="mapLegend">青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸<br>橙色空心圈：示意停靠位 · 绿：已驶轨迹 · 黄：下一站<br>真实道路参考 / 非实景测绘<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · <a id="mapSource" target="_blank" rel="noopener">OSM来源</a></div></details>
+  <div id="toasts"></div>
+  <div id="sub" class="panel"><div class="yue" id="subYue"></div><div id="subCn"></div><div class="en" id="subEn"></div></div>
+  <div class="mframe" id="mfL"></div><div class="mframe" id="mfR"></div>
+  <div class="mlabel" id="mlL">左后视镜</div><div class="mlabel" id="mlR">右后视镜</div>
+  <div id="btns">
+    <button data-hold="left">◀ 左</button><button data-hold="right">右 ▶</button><button data-hold="thr" class="">电门</button><button data-hold="brk">刹车</button>
+    <button data-tap="door0">前门</button><button data-tap="door1">后门</button><button data-tap="sigL">左灯</button><button data-tap="sigR">右灯</button>
+    <button data-hold="horn">喇叭</button><button data-tap="wiper">雨刮</button><button data-tap="gear">挡位</button><button data-tap="view">视角</button>
+  </div>
+  <div id="dash" class="panel">
+    <canvas id="gauge" width="560" height="300"></canvas>
+    <div class="ind">
+      <span id="iGear" class="on">D</span><span id="iDoor0">前门</span><span id="iDoor1">后门</span>
+      <span id="iL">◀</span><span id="iR">▶</span><span id="iWip">雨刮</span><span id="iLim">限速50</span><span id="iPax">车上 0 人</span>
+    </div>
+  </div>
+</div>
+
+<div id="result"><div class="box panel">
+  <h2 id="resTitle">到达终点站</h2>
+  <div id="resBody"></div>
+  <button onclick="location.reload()">再跑一趟</button>
+</div></div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
 </html>
