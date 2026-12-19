@@ -2,15 +2,17 @@
 
 ## 项目定位
 - 当前版本已切换为「广州公交 327 路模拟驾驶」（萝岗香雪 ⇄ 长岭居，纯电动公交车，Three.js 3D 场景）。
-- 核心特性：去程/返程 23 站配置、嵌入 WGS84 OSM 道路参考快照与可折叠导航地图、三语报站（粤语/普通话/英文）、晴天/黄昏/雷阵雨天气与雨刮系统、AI 车流与红绿灯、港湾停靠与服务安全分结算、键鼠与触控按钮操作。
+- 核心特性：去程/返程 23 站配置、嵌入 WGS84 OSM 道路参考快照与可折叠导航地图、三语报站（粤语/普通话/英文）、晴天/黄昏/雷阵雨天气与自动雨刮系统、AI 车流礼让与全畅通无阻挡连续驾驶（无空气墙卡死、终点无缝循环）、靠站自动开关门上下客、平板双手四键大触控（左下左转/右转 + 右下刹车/加速，支持多点同时按住）及键盘操作。
 - 技术栈：Vite 8 + TypeScript + Three.js (`0.160.0`) + `vite-plugin-pwa` + Vitest + `oxlint`。
 
 ## 目录结构
 - `index.html`：主页面结构、样式、开始菜单、HUD 与结算界面
 - `src/main.ts`：Vite 入口，引入 `src/bus327.js`
 - `src/bus327.js`：327 路 3D 模拟驾驶完整逻辑与嵌入 WGS84 线路快照（本地打包 Three.js，不依赖外部 CDN importmap）
+- `src/controls.ts`：平板双手四键（`left`/`right`/`thr`/`brk`）多指 `PointerEvent`（按 `pointerId` 追踪与 `setPointerCapture`）控制器
+- `src/freeDrive.ts`：无阻挡软走廊引导、终点无缝循环与 AI 车辆礼让避开逻辑（确保车辆不被路沿、车辆或尽头空气墙卡停）
 - `src/bus327.d.ts`：`./bus327.js` 的 TypeScript 模块声明
-- `src/bus327.test.ts`：页面与核心资源集成校验测试
+- `src/bus327.test.ts`：页面四键布局、多指并发触控与无障碍连续行驶单元测试
 - `.github/workflows/deploy.yml`：推送 `main` 后自动执行 `test -> lint -> build -> SSH/tar 部署 dist/`
 
 ## 常用命令

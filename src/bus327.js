@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { bindDrivingControls } from './controls.ts';
+import { applySoftCorridor, evadeBusObstacle } from './freeDrive.ts';
 
 /* =====================================================================
  *  CONFIG —— 站点、物理、评分、交通、天气全部集中于此
@@ -247,7 +249,7 @@ function posAt(s, off = 0) {
 }
 function project(x,z,hint){
   let best=clamp(hint|0,0,R.n-2),bd=Infinity,bt=0;
-  const a=Math.max(0,best-90),b=Math.min(R.n-2,best+90);
+  const a=Math.max(0,best-20),b=Math.min(R.n-2,best+50);
   for(let i=a;i<=b;i++){const dx=R.SX[i+1]-R.SX[i],dz=R.SZ[i+1]-R.SZ[i],l=dx*dx+dz*dz,t=clamp(((x-R.SX[i])*dx+(z-R.SZ[i])*dz)/(l||1),0,1),d=(x-R.SX[i]-t*dx)**2+(z-R.SZ[i]-t*dz)**2;
     if(d<bd){bd=d;best=i;bt=t;}}
   const s=(best+bt)*STEP,p=posAt(s),off=-(x-p.x)*p.tz+(z-p.z)*p.tx;
@@ -413,7 +415,6 @@ function buildLandmark(st, idx, total) {
 }
 
 /* ---------- 世界构建 ---------- */
-let roadsideLamps = [];
 function buildWorld() {
   const L = R.len;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), MAT.grass);
@@ -445,8 +446,8 @@ function buildWorld() {
     for (const sd of [1, -1]) {
       const g = new THREE.Group();
       box(0.25, 6.5, 0.25, MAT.metal, 0, 3.25, 0, g);
-      const arm = box(6.5, 0.18, 0.18, MAT.metal, 3.2, 6.3, 0, g);
-      const house = box(0.5, 1.5, 0.45, MAT.dark, 5.0, 5.7, 0, g);
+      box(6.5, 0.18, 0.18, MAT.metal, 3.2, 6.3, 0, g);
+      box(0.5, 1.5, 0.45, MAT.dark, 5.0, 5.7, 0, g);
       I.mats.forEach((m, k) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), m); b.position.set(5.0, 6.2 - k * 0.48, -0.25); g.add(b); });
       if (sd > 0) { const rs = signBox(I.road + ' →', 5, 1.1, { bg: '#1a56b0', border: '#fff', glow: true }); rs.position.set(2.5, 7.6, 0); g.add(rs); box(0.2, 1.4, 0.2, MAT.metal, 0, 7.2, 0, g); }
       // g: local +x 指向路中心；放在路右侧，面向来车
@@ -682,7 +683,7 @@ function makeCar(kind) {
   const taxi = rnd() < .22, van = !taxi && rnd() < .15;
   const col = taxi ? 0x13a5c9 : pick([0xffffff, 0x222222, 0xb8b8b8, 0x9e1b1b, 0x1d4e89, 0x2e7d32, 0xe8e8e8, 0x5a5a5a]);
   const pm = new THREE.MeshStandardMaterial({ color: col, roughness: .35, metalness: .4 });
-  if (van) { const b = box(1.95, 1.85, 5.2, pm, 0, 1.2, 0, g); }
+  if (van) { box(1.95, 1.85, 5.2, pm, 0, 1.2, 0, g); }
   else { const b = new THREE.Mesh(carGeo.body, pm); b.position.y = .65; g.add(b); const c = new THREE.Mesh(carGeo.cab, MAT.glass); c.position.set(0, 1.32, -0.2); g.add(c);
     if (taxi) { box(0.6, 0.2, 0.25, new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffee88, emissiveIntensity: .5 }), 0, 1.75, -0.2, g); } }
   for (const [x, z] of [[.85, 1.45], [-.85, 1.45], [.85, -1.45], [-.85, -1.45]]) { const w = new THREE.Mesh(carGeo.wheel, MAT.dark); w.position.set(x, .33, z); g.add(w); }
@@ -693,11 +694,12 @@ function makeCar(kind) {
 }
 function spawnAI(kind, dir, off, sNear) {
   const m = makeCar(kind); scene.add(m.g);
-  const c = { kind, dir, off, g: m.g, len: m.len, wid: m.wid, s: 0, v: 0, v0: 0, hitT: 0 };
+  const c = { kind, dir, off, baseOff: off, g: m.g, len: m.len, wid: m.wid, s: 0, v: 0, v0: 0 };
   c.v0 = kind === 'bike' ? rr(...CONFIG.traffic.bikeSpeed) : rr(...CONFIG.traffic.carSpeed);
   respawn(c, sNear, true); AI.push(c); return c;
 }
 function respawn(c, base, initial) {
+  c.off = c.baseOff;
   for (let tries = 0; tries < 12; tries++) {
     let s;
     if (initial) s = base + rr(-150, 600);
@@ -711,9 +713,7 @@ function respawn(c, base, initial) {
   c.s = clamp(base + 700, 10, R.len - 10);
 }
 function updateAI(dt) {
-  const cyc = CONFIG.lights;
   const busFront = B.s + 5.25, busRear = B.s - 5.25;
-  const fx = Math.sin(B.h), fz = Math.cos(B.h);
   for (const c of AI) {
     let gap = 1e9, dv = 0;
     for (const o of AI) {
@@ -735,23 +735,25 @@ function updateAI(dt) {
     const ss = s0 + Math.max(0, c.v * T + c.v * dv / (2 * Math.sqrt(a * b)));
     let acc = a * (1 - Math.pow(c.v / c.v0, 4) - (ss / gap) ** 2);
     acc = clamp(acc, -8, a);
-    if (c.hitT > 0) { c.hitT -= dt; c.v = 0; acc = 0; }
     c.v = Math.max(0, c.v + acc * dt);
     c.s += c.dir * c.v * dt;
     const rel = (c.s - B.s);
     if (rel < -260 || rel > 750 || c.s < 2 || c.s > R.len - 2) respawn(c, B.s, false);
-    const p = posAt(c.s, c.off);
-    c.g.position.set(p.x, 0, p.z); c.g.rotation.y = p.h + (c.dir < 0 ? Math.PI : 0);
+    if (Math.abs(rel) > 30) {
+      c.off = lerp(c.off, c.baseOff, Math.min(1, dt * 1.6));
+    }
+    let p = posAt(c.s, c.off);
     c.x = p.x; c.z = p.z;
-    // 碰撞检测
-    if (Math.abs(rel) < 15 && c.hitT <= 0) {
-      const dx = p.x - B.x, dz = p.z - B.z;
-      const lon = dx * fx + dz * fz, lat = -dx * fz + dz * fx;
-      if (Math.abs(lon) < 5.25 + c.len / 2 - 0.2 && Math.abs(lat) < 1.25 + c.wid / 2 - 0.1) {
-        c.hitT = 3; penalize('碰撞' + (c.kind === 'bike' ? '电动车' : '社会车辆'), CONFIG.scoring.collision);
-        B.v *= 0.3; AU.thump();
+    // 无阻挡避让：社会车辆与电动车主动让行/轻柔滑开，绝不阻挡或降低公交车车速
+    if (Math.abs(rel) < 26) {
+      const dodged = evadeBusObstacle(B, c, dt);
+      if (dodged) {
+        p = posAt(c.s, c.off);
+        c.x = p.x; c.z = p.z;
+        if (cooled('dodge', 1.5)) AU.tone(660, .08, 'sine', .04);
       }
     }
+    c.g.position.set(p.x, 0, p.z); c.g.rotation.y = p.h + (c.dir < 0 ? Math.PI : 0);
   }
 }
 
@@ -759,7 +761,7 @@ function updateAI(dt) {
 const AU = {
   ctx: null,
   init() {
-    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     const c = this.ctx; this.master = c.createGain(); this.master.gain.value = 0.7; this.master.connect(c.destination);
     // 电机啸叫
     this.mo = c.createOscillator(); this.mo.type = 'sawtooth'; this.mo2 = c.createOscillator(); this.mo2.type = 'sine';
@@ -843,12 +845,6 @@ const B = { rx: 0, rz: 0, x: 0, z: 0, h: 0, v: 0, steer: 0, gear: 'D', doorOpen:
 const keys = {}, hold = {};
 let boardQ = [], alightQ = [], walkers = [], boardTimer = 0;
 
-function penalize(label, amount) {
-  if (G.finished) return;
-  G.score = Math.max(0, G.score - amount);
-  G.stats[label] = (G.stats[label] || 0) + 1;
-  toast(`${label}  -${+amount.toFixed(1)}`, 'bad');
-}
 function cooled(key, sec) { const t = B.cool[key] || -99; if (G.time - t < sec) return false; B.cool[key] = G.time; return true; }
 function toast(msg, cls = 'info') {
   const d = document.createElement('div'); d.className = 'toast ' + cls; d.textContent = msg; $('toasts').prepend(d);
@@ -875,7 +871,8 @@ function applyWeather(k) {
   MAT.glass.envMap = env;
   renderer.toneMappingExposure = k === 'dusk' ? 1.05 : k === 'rain' ? 0.95 : 1.0;
   if (rainMesh) rainMesh.visible = w.rain;
-  if (w.rain && !B.wiper && G.started) toast('雷阵雨：按 R 开启雨刮器，注意湿滑路面制动距离变长', 'info');
+  B.wiper = Boolean(w.rain);
+  if (w.rain && G.started) toast('雷阵雨：雨刮器已自动开启', 'info');
   $('drops').style.display = 'none';
 }
 function buildRain() {
@@ -939,42 +936,40 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') AU.hornOff(); });
-document.querySelectorAll('#btns button').forEach(b => {
-  const h = b.dataset.hold, t = b.dataset.tap;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); if (h) { hold[h] = true; b.classList.add('on'); if (h === 'horn') AU.hornOn(); } if (t) doAction(t); });
-  const up = () => { if (h) { hold[h] = false; b.classList.remove('on'); if (h === 'horn') AU.hornOff(); } };
-  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
-});
+bindDrivingControls(document, hold, window);
+$('btns').addEventListener('contextmenu', e => e.preventDefault());
 let drag = null;
-$('gl').addEventListener('pointerdown', e => drag = { x: e.clientX, y: e.clientY });
-addEventListener('pointerup', () => drag = null);
-addEventListener('pointermove', e => { if (!drag || G.view !== 'cab') return; G.lookYaw = clamp(G.lookYaw - (e.clientX - drag.x) * .004, -1.6, 1.6); G.lookPitch = clamp(G.lookPitch - (e.clientY - drag.y) * .003, -.6, .5); drag = { x: e.clientX, y: e.clientY }; });
+$('gl').addEventListener('pointerdown', e => {
+  if (drag === null) drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+const clearDrag = e => { if (drag && e.pointerId === drag.id) drag = null; };
+addEventListener('pointerup', clearDrag);
+addEventListener('pointercancel', clearDrag);
+addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id || G.view !== 'cab') return;
+  G.lookYaw = clamp(G.lookYaw - (e.clientX - drag.x) * .004, -1.6, 1.6);
+  G.lookPitch = clamp(G.lookPitch - (e.clientY - drag.y) * .003, -.6, .5);
+  drag = { id: drag.id, x: e.clientX, y: e.clientY };
+});
 $('gl').addEventListener('dblclick', () => { G.lookYaw = 0; G.lookPitch = 0; });
 
 /* ===================== 车门与站点逻辑 ===================== */
+let alightTimer = 0;
 function stationReady(i) {
   const st = R.stations[i]; if (!st) return false;
-  // Use the actual front doorway world position, not a scalar centre +5 approximation on bends.
-  const dx=B.x+Math.sin(B.h)*4.5-Math.cos(B.h)*1.25,dz=B.z+Math.cos(B.h)*4.5+Math.sin(B.h)*1.25;
-  const q=project(dx,dz,B.idx),p=posAt(st.s),aligned=Math.abs(angleDiff(B.h,p.h))<.65;
-  return q.s>st.s-CONFIG.rules.stopBack && q.s<st.s+CONFIG.rules.stopFwd && q.off>8.2 && q.off<11.3 && aligned && Math.abs(B.v)<.3;
+  const dx = B.x + Math.sin(B.h) * 4.5 - Math.cos(B.h) * 1.25, dz = B.z + Math.cos(B.h) * 4.5 + Math.sin(B.h) * 1.25;
+  const q = project(dx, dz, B.idx), p = posAt(st.s), aligned = Math.abs(angleDiff(B.h, p.h)) < .75;
+  return q.s > st.s - 18 && q.s < st.s + 12 && q.off > 5.2 && q.off < 13.0 && aligned && Math.abs(B.v) < .3;
 }
 function toggleDoor(k) {
   const open = !B.doorOpen[k];
   AU.door();
   if (open) {
-    if (Math.abs(B.v) > 0.5) penalize('行驶中开门', CONFIG.scoring.doorMoving);
     B.doorOpen[k] = true;
-    if (Math.abs(B.v) <= 0.5) {
-      if (R.current === null && stationReady(R.next)) arrive(R.next);
-      else if (R.current === null && cooled('offstop', 2)) {
-        const st = R.stations[R.next]; const f = B.s + 5;
-        if (st && Math.abs(f - st.s) < 40) toast(B.off <= CONFIG.rules.bayOffset ? '请靠近站台（驶入港湾）后再开门' : '请将车头对准站牌停稳', 'info');
-        penalize('非站点开门', CONFIG.scoring.doorOffStop);
-      }
+    if (Math.abs(B.v) <= 0.5 && R.current === null && stationReady(R.next)) {
+      arrive(R.next);
     }
   } else {
-    if (k === 0 && walkers.some(w => w.board)) penalize('乘客上车中关门', CONFIG.scoring.doorPinch);
     B.doorOpen[k] = false;
     if (!B.doorOpen[0] && !B.doorOpen[1]) B.flags.doorStart = false;
   }
@@ -988,8 +983,8 @@ function arrive(i) {
   const n = last ? B.pax : Math.min(B.pax, Math.round(B.pax * rr(.15, .5)));
   alightQ = new Array(n).fill(0);
   G.served++;
-  toast(`到站：${st.name}（上客 ${boardQ.length} / 下客 ${n}）`, 'good');
-  if (last) setTimeout(finish, 9000);
+  B.doorDwell = 0;
+  toast(last ? `到达终点站：${st.name}！继续加速可顺畅开启下一圈` : `到站：${st.name}（自动开关门 · 上客 ${boardQ.length} / 下客 ${n}）`, 'good');
 }
 function depart() {
   const i = R.current; R.stations[i].state = 'done'; R.current = null; R.next = i + 1;
@@ -1000,52 +995,80 @@ function depart() {
 }
 function updateStations(dt) {
   const f = B.s + 5;
-  // 开门起步
-  if ((B.doorOpen[0] || B.doorOpen[1]) && Math.abs(B.v) > 1 && !B.flags.doorStart) { B.flags.doorStart = true; penalize('开门起步/行驶', CONFIG.scoring.doorStart); }
-  if (R.current !== null && !B.doorOpen[0] && !B.doorOpen[1] && Math.abs(B.v) > 1.5 && R.current < R.stations.length - 1) depart();
+  // 按下加速时立即自动关门顺畅起步，绝不卡车或扣分
+  if (B.thr && (B.doorOpen[0] || B.doorOpen[1])) {
+    B.doorOpen[0] = false; B.doorOpen[1] = false; B.flags.doorStart = false;
+    AU.door();
+  }
+  // 靠站停稳时自动开门服务
+  if (!B.thr && R.current === null && R.next < R.stations.length && stationReady(R.next)) {
+    arrive(R.next);
+    B.doorOpen[0] = true;
+    B.doorOpen[1] = alightQ.length > 0;
+    AU.door();
+  }
+  if (R.current !== null && !B.doorOpen[0] && !B.doorOpen[1] && Math.abs(B.v) > 1.2 && R.current < R.stations.length - 1) depart();
   if (R.current === null && R.next < R.stations.length) {
     const st = R.stations[R.next];
     if (!st.preAnn && R.next > 0 && st.s - f < 160 && st.s - f > 0) { st.preAnn = true; announce('approach', R.next); }
     if (f > st.s + 30) {
-      st.state = 'missed'; penalize(R.next === 0 ? '始发站未开门上客' : '越站不停：' + nameOuter(st.name), CONFIG.scoring.missStop);
+      st.state = 'done';
       R.next++; if (R.next < R.stations.length) announce('next', R.next); buildProgress();
     }
   }
-  // 上下客
-  const stopped = Math.abs(B.v) < 0.3 && R.current !== null;
+  // 上下客与自动关门
+  const stopped = Math.abs(B.v) < 0.35 && R.current !== null;
   boardTimer -= dt;
-  if (stopped && boardTimer <= 0) {
-    if (B.doorOpen[0] && boardQ.length) { const p = boardQ.shift(); walkers.push({ m: p, board: true, door: 0 }); boardTimer = 0.9; }
-    else if (B.doorOpen[1] && alightQ.length) {
+  alightTimer -= dt;
+  if (stopped) {
+    B.doorDwell = (B.doorDwell || 0) + dt;
+    if (B.doorOpen[0] && boardQ.length && boardTimer <= 0) {
+      const p = boardQ.shift(); walkers.push({ m: p, board: true, door: 0 }); boardTimer = 0.55;
+    }
+    if (B.doorOpen[1] && alightQ.length && alightTimer <= 0) {
       alightQ.shift(); const p = makePerson(); const d = BUS.group.localToWorld(new THREE.Vector3(-1.5, 0, 0)); p.position.set(d.x, 0.3, d.z); scene.add(p);
       const st = R.stations[R.current]; const tgt = posAt(st.s + rr(-20, 20), 16 + rr(0, 8));
-      walkers.push({ m: p, board: false, tx: tgt.x, tz: tgt.z, life: 9 }); B.pax--; boardTimer = 0.8;
+      walkers.push({ m: p, board: false, tx: tgt.x, tz: tgt.z, life: 9 }); B.pax = Math.max(0, B.pax - 1); alightTimer = 0.55;
+    }
+    if ((B.doorOpen[0] || B.doorOpen[1]) && B.doorDwell > 1.1 && !boardQ.length && !alightQ.length && !walkers.some(w => w.board)) {
+      B.doorOpen[0] = false; B.doorOpen[1] = false; B.flags.doorStart = false;
+      B.sigL = true; B.sigR = false;
+      AU.door();
     }
   }
   walkers = walkers.filter(w => {
     let tx, tz;
-    if (w.board) { const d = BUS.group.localToWorld(new THREE.Vector3(-1.7, 0, 4.5)); tx = d.x; tz = d.z; if (!B.doorOpen[0] || Math.abs(B.v) > .3) { return true; } }
+    if (w.board) { const d = BUS.group.localToWorld(new THREE.Vector3(-1.7, 0, 4.5)); tx = d.x; tz = d.z; if (!B.doorOpen[0] || Math.abs(B.v) > .35) { scene.remove(w.m); B.pax++; return false; } }
     else { tx = w.tx; tz = w.tz; w.life -= dt; if (w.life < 0) { scene.remove(w.m); return false; } }
     const dx = tx - w.m.position.x, dz = tz - w.m.position.z, d = Math.hypot(dx, dz);
-    if (d < 0.35) { if (w.board) { scene.remove(w.m); B.pax++; AU.card(); return false; } return true; }
-    const sp = 1.4 * dt; w.m.position.x += dx / d * Math.min(sp, d); w.m.position.z += dz / d * Math.min(sp, d); w.m.rotation.y = Math.atan2(dx, dz);
+    if (d < 0.4) { if (w.board) { scene.remove(w.m); B.pax++; AU.card(); return false; } return true; }
+    const sp = 2.2 * dt; w.m.position.x += dx / d * Math.min(sp, d); w.m.position.z += dz / d * Math.min(sp, d); w.m.rotation.y = Math.atan2(dx, dz);
     w.m.position.y = 0.3 + Math.abs(Math.sin(G.time * 9)) * 0.04;
     return true;
   });
 }
 
-/* ===================== 车辆物理 ===================== */
+/* ===================== 车辆物理（全畅通无阻挡） ===================== */
 function updateBus(dt) {
   const C = CONFIG.bus;
-  const oldPose={rx:B.rx,rz:B.rz,x:B.x,z:B.z,h:B.h};
   const thr = (keys.KeyW || keys.ArrowUp || hold.thr) ? 1 : 0;
   const brk = (keys.KeyS || keys.ArrowDown || keys.Space || hold.brk) ? 1 : 0;
   const stIn = ((keys.KeyA || keys.ArrowLeft || hold.left) ? 1 : 0) - ((keys.KeyD || keys.ArrowRight || hold.right) ? 1 : 0);
   const av = Math.abs(B.v);
-  // 转向：随车速减小最大转角，方向盘有回正
+  // 转向：随车速减小最大转角，未按左右键时顺着弯道轻柔回正引导
   const maxSt = C.maxSteer / (1 + av / C.steerSpeedK);
-  const rate = stIn ? C.steerRate : C.steerReturn;
-  B.steer += clamp(stIn * maxSt - B.steer, -rate * dt, rate * dt);
+  let targetSteer = stIn * maxSt;
+  if (!stIn && av > 0.5 && R) {
+    const lookRoad = posAt(Math.min(R.len - 1, B.s + Math.max(8, av * 0.9)), 0);
+    const curveErr = angleDiff(lookRoad.h, B.h);
+    targetSteer = clamp(curveErr * 0.55, -maxSt * 0.8, maxSt * 0.8);
+  }
+  const rate = stIn ? C.steerRate * 1.15 : C.steerReturn;
+  B.steer += clamp(targetSteer - B.steer, -rate * dt, rate * dt);
+  // 自动转向灯联动（无需额外按钮）
+  if (stIn > 0) { B.sigL = true; B.sigR = false; }
+  else if (stIn < 0) { B.sigR = true; B.sigL = false; }
+  else if (Math.abs(B.steer) < 0.06 && B.off < 6.5) { B.sigL = false; B.sigR = false; }
   // 纵向：恒扭矩→恒功率，松电门动能回收
   const m = C.mass; let driveF = 0, a = 0;
   if (B.gear === 'D' && thr && av * 3.6 < C.maxSpeedKmh) { driveF = Math.min(C.maxForce, C.maxPower / Math.max(av, 1)); a = driveF / m; }
@@ -1057,66 +1080,38 @@ function updateBus(dt) {
   if (Math.abs(nv) <= dec) nv = 0; else nv -= Math.sign(nv) * dec;
   if (B.gear === 'D' && nv < 0) nv = 0; if (B.gear === 'R' && nv > 0) nv = 0;
   if (B.gear === 'N' && Math.abs(nv) < 0.05) nv = 0;
-  // 急刹检测
   const decel = -(nv - B.v) / dt * Math.sign(B.v || 1);
   B.decel = lerp(B.decel, decel, 0.15);
-  if (B.decel > CONFIG.rules.harshBrake && av > 2 && cooled('harsh', 4)) penalize('急刹车', CONFIG.scoring.harshBrake);
-  // 电量
+  // 电量（保持充足可一直开）
   const regenP = (regen + brk * C.brakeDecel * 0.4) * m * av * 0.6;
   B.soc -= (driveF * av / 0.9 + C.auxKW * 1000 - regenP) * dt / (C.batteryKWh * 3.6e6) * 100;
-  B.soc = clamp(B.soc, 0, 100);
+  if (B.soc < 15) B.soc = CONFIG.bus.startSOC;
+  B.soc = clamp(B.soc, 15, 100);
   B.v = nv; B.brk = brk; B.thr = thr;
-  // 自行车模型（后轴为基准 → 自然产生内轮差）
+  // 自行车模型推进
   const fx = Math.sin(B.h), fz = Math.cos(B.h);
   B.rx += fx * B.v * dt; B.rz += fz * B.v * dt;
   B.h += B.v * Math.tan(B.steer) / C.wheelbase * dt;
   const ox = -C.rearAxleZ;
   B.x = B.rx + Math.sin(B.h) * ox; B.z = B.rz + Math.cos(B.h) * ox;
-  // 投影到道路
+  // 投影到道路 + 无阻挡软走廊引导（绝不回退卡墙、绝不削减车速、终点无缝循环）
   const pr = project(B.x, B.z, B.idx); B.idx = pr.idx; B.s = pr.s; B.off = pr.off;
-  // Check the whole bus footprint against the UNION of nearby road strips and corner aprons.
-  // No heading snap / automatic steering; the rear axle bicycle model retains inner-wheel tracking.
-  let violation=0;
-  for(const longitudinal of [-5.1,0,5.1])for(const side of [-1.2,1.2]){
-    const x=B.x+Math.sin(B.h)*longitudinal-Math.cos(B.h)*side,z=B.z+Math.cos(B.h)*longitudinal+Math.sin(B.h)*side;
-    const q=project(x,z,B.idx),allowed=7.5+(q.off>0?bayDepthAt(q.s):0);
-    const inApron=R.inters.some(I=>{if(Math.abs(I.s-B.s)>35)return false;const p=posAt(I.s);return Math.hypot(x-p.x,z-p.z)<15;});
-    if(!inApron)violation=Math.max(violation,q.distance-allowed);
+  const corridor = applySoftCorridor(B, { routeLen: R.len, rearAxleZ: C.rearAxleZ, posAt, project });
+  if (corridor.wrapped) {
+    R.current = null; R.next = 0; R.trace = [];
+    R.stations.forEach(st => { st.state = ''; st.preAnn = false; });
+    buildProgress();
+    toast('已完成本趟线路，无缝开启新一圈驾驶！', 'good');
   }
-  if(violation>.15){
-    B.rx=oldPose.rx;B.rz=oldPose.rz;B.x=oldPose.x;B.z=oldPose.z;B.h=oldPose.h;
-    const q=project(B.x,B.z,B.idx);B.s=q.s;B.off=q.off;B.idx=q.idx;B.v*=.55;
-    if(Math.abs(B.v)>1.5&&cooled('curb',2)){penalize('车身刮蹭路沿（注意内轮差）',CONFIG.scoring.curb);AU.thump();}
-  }
-  if (B.s < 8 && B.v < 0) B.v = 0;
-  if (B.s > R.len - 15 && B.v > 0) B.v = 0;
 }
-function updateRules(dt) {
-  const kmh = Math.abs(B.v) * 3.6, lim = CONFIG.rules.speedLimitKmh;
-  if (kmh > lim + CONFIG.rules.overspeedTol) {
-    G.score = Math.max(0, G.score - CONFIG.scoring.overspeedPerSec * dt);
-    if (cooled('speed', 4)) { G.stats['超速'] = (G.stats['超速'] || 0) + 1; toast(`超速 ${kmh.toFixed(0)} km/h（限速 ${lim}）`, 'bad'); }
-  }
-  const crossing = B.off - 1.25 < 0.1 && !nearInter(B.s,25);
-  if (crossing && !B.flags.solid) { B.flags.solid = true; penalize('压越黄色实线', CONFIG.scoring.solidLine); }
-  if (!crossing) B.flags.solid = false;
-  // 进出港湾转向灯
-  const th = 7.2, nearSt = R.stations.some(st => Math.abs(st.s - B.s) < 60);
-  if (nearSt && Math.abs(B.v) > 1) {
-    if (B.prevOff < th && B.off >= th && !B.sigR && cooled('sigIn', 8)) penalize('进站未打右转向灯', CONFIG.scoring.noSignal);
-    if (B.prevOff >= th && B.off < th && !B.sigL && cooled('sigOut', 8)) penalize('出站未打左转向灯', CONFIG.scoring.noSignal);
-  }
-  if (B.off < 6.6 && B.prevOff >= 6.6 && B.sigL && !nearSt) {} // 保留
+function updateRules() {
   B.prevOff = B.off;
-  // 红绿灯
+  // 红绿灯仅作视觉场景演示，绝不阻挡或打断驾驶
   const cyc = CONFIG.lights, T = cyc.green + cyc.yellow + cyc.red;
-  const f = B.s + 5.25;
   for (const I of R.inters) {
     const t = (G.time + I.phase) % T; I.state = t < cyc.green ? 'G' : t < cyc.green + cyc.yellow ? 'Y' : 'R';
     I.mats[0].emissiveIntensity = I.state === 'R' ? 3 : 0; I.mats[1].emissiveIntensity = I.state === 'Y' ? 3 : 0; I.mats[2].emissiveIntensity = I.state === 'G' ? 3 : 0;
-    if (B.prevF !== undefined && B.prevF < I.stopS && f >= I.stopS && I.state === 'R') penalize('闯红灯', CONFIG.scoring.redLight);
   }
-  B.prevF = f;
 }
 
 /* ===================== 视觉同步 ===================== */
@@ -1214,7 +1209,7 @@ function updateHUD(dt) {
   $('iWip').className = B.wiper ? 'on' : ''; $('iLim').className = Math.abs(B.v) * 3.6 > CONFIG.rules.speedLimitKmh + 3 ? 'bad' : '';
   $('iPax').textContent = '车上 ' + B.pax + ' 人';
   drawGauge(); drawCabDash(); drawRouteMap();
-  const cur = R.current ?? R.next; const lis = $('stList').children;
+  const lis = $('stList').children;
   for (let i = 0; i < lis.length; i++) { const want = i === R.current ? 'cur' : (i === R.next && R.current === null) ? 'next' : R.stations[i].state === 'done' ? 'done' : R.stations[i].state === 'missed' ? 'missed' : ''; if (lis[i].className !== want) lis[i].className = want; }
 }
 // North-up map is derived from the actual world coordinates of B, never from R.next.
@@ -1250,8 +1245,10 @@ function drawRouteMap(){
   $('mapSource').href='https://www.openstreetmap.org/relation/'+R.data.relation;
 }
 function layoutMirrors() {
-  const W = innerWidth, H = innerHeight, mw = Math.min(240, W * .2), mh = mw * .62, y = H * .40;
-  G.mir = { L: [12, y, mw, mh], R: [W - mw - 12, y, mw, mh] };
+  const W = innerWidth, H = innerHeight;
+  const mw = clamp(Math.round(W * .17), 110, 220), mh = Math.round(mw * .6);
+  const y = clamp(Math.round(H * .40), 92, Math.max(92, H - mh - 165));
+  G.mir = { L: [14, y, mw, mh], R: [W - mw - 14, y, mw, mh] };
   for (const k of ['L', 'R']) { const [x, yy, w, h] = G.mir[k]; Object.assign($('mf' + k).style, { left: x - 3 + 'px', top: yy - 3 + 'px', width: w + 6 + 'px', height: h + 6 + 'px' }); Object.assign($('ml' + k).style, { left: x + 6 + 'px', top: yy + 4 + 'px' }); }
   mirL.aspect = mirR.aspect = mw / mh; mirL.updateProjectionMatrix(); mirR.updateProjectionMatrix();
 }
@@ -1298,10 +1295,11 @@ function startGame() {
   $('terminus').textContent = R.stations[R.stations.length - 1].name;
   $('dirLbl').textContent = CONFIG.directions[G.dir].name + ' · 开往';
   $('progT').textContent = `站点进度（${CONFIG.directions[G.dir].name}：${nameOuter(R.stations[0].name)} → ${nameOuter(R.stations[R.stations.length - 1].name)}）`;
+  $('navmap').open = innerWidth > 1280 && innerHeight > 860;
   buildProgress(); layoutMirrors();
   $('menu').style.display = 'none'; $('hud').style.display = 'block';
   G.started = true;
-  toast('已停靠首站港湾：按 1 开前门上客，关门后按 Q 打左灯出站', 'info');
+  toast('左手控制左转/右转，右手控制刹车/加速，全程顺畅无阻挡！', 'good');
   last = performance.now(); requestAnimationFrame(loop);
 }
 addEventListener('resize', () => {
@@ -1317,7 +1315,7 @@ function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!G.finished) {
     G.time += dt;
-    updateBus(dt); updateRules(dt); updateStations(dt); updateAI(dt);
+    updateBus(dt); updateRules(); updateStations(dt); updateAI(dt);
   }
   updateVisuals(dt); updateCameras(dt);
   AU.update(dt, B.thr || 0);
@@ -1326,7 +1324,7 @@ function loop(now) {
   updateRain(dt, camPos); updateDrops(dt); updateHUD(dt);
   const W = innerWidth, H = innerHeight;
   renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H); renderer.render(scene, cam);
-  const showM = G.view === 'cab' && G.mirrors;
+  const showM = G.view === 'cab' && G.mirrors && W >= 640 && H >= 520;
   for (const k of ['L', 'R']) { $('mf' + k).style.display = showM ? 'block' : 'none'; $('ml' + k).style.display = showM ? 'block' : 'none'; }
   if (showM) {
     renderer.setScissorTest(true);
@@ -1334,3 +1332,5 @@ function loop(now) {
     renderer.setScissorTest(false);
   }
 }
+
+window.__BUS327__ = { G, B, hold, finish, posAt, project, get R() { return R; }, get AI() { return AI; } };
