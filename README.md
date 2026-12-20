@@ -43,3 +43,10 @@ npm run build
 - 333 使用 2026-07-11 调整后的大观路北至永和贤江线路，官方公告：https://jtj.gz.gov.cn/zwgg/ywgg/ggjt/gjxldzgg/content/post_10861894.html 。各方向站序来源见配置 `sources`。
 - 333 去/返程 25/28 站，327A 为 31/31 站，446 为 25/26 站。333 返程两个华沙村站按来源保留为不同停靠点。
 - 新线路道路、里程、站位均为游戏示意，英文站名为游戏译名，沿用粤普语音及英文字幕。
+
+## iPad Safari 声音修复（2026-12-20）
+- `src/audioSession.ts` 在用户手势中设置媒体 playback 会话，避免 Safari 默认 ambient 会话受静音模式影响；试听与返回前台时重新申请。
+- 菜单和驾驶 HUD 提供试听/恢复声音入口及音频通道状态提示。状态 running 不等于扬声器实际可听，仍需真机核验音量及输出设备。
+- `src/recordedVoice.ts` 优先播放 `public/voice/` 内置普通话片段，不依赖设备 TTS 或外部语音服务；失败时回退原浏览器语音。粤语及英文字幕保留。片段随 PWA 预缓存。
+- Windows 重新生成录音：`powershell -ExecutionPolicy Bypass -File scripts/generate-voice.ps1`，需要 Microsoft Huihui Desktop 和 System.Speech；生成后的 WAV 已提交，部署无需 Windows。
+- Safari 静音模式参考：https://bugs.webkit.org/show_bug.cgi?id=237322 。

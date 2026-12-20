@@ -1,0 +1,10 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { ROUTE_396 } from '../src/routes396.js';
+import { LOCAL_ROUTES } from '../src/localRoutes.js';
+const source = readFileSync(new URL('../src/bus327.js', import.meta.url), 'utf8');
+const config = Function('return (' + source.match(/const CONFIG = ([\s\S]*?);/)[1] + ')')();
+const phrases = ['欢迎乘坐广州公交','路本车开往','下一站','请站稳扶好','终点站','站','到了开门请当心下车请走好','到了开门请当心请带好随身物品下车请走好','请准备下车','声音已开启'];
+const routes = [config, ROUTE_396, ...LOCAL_ROUTES];
+const texts = [...new Set([...phrases, ...routes.map(r => r.routeNo), ...routes.flatMap(r => Object.values(r.directions).flatMap(d => d.stations))])];
+mkdirSync(new URL('../public/voice/', import.meta.url), { recursive: true });
+writeFileSync(new URL('../public/voice/manifest.json', import.meta.url), JSON.stringify(Object.fromEntries(texts.map((text, i) => [text, `/voice/${i}.wav`])), null, 2));

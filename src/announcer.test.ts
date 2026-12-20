@@ -441,3 +441,17 @@ describe('createBusAnnouncer triggers, chime, deduplication, unlock, and mute', 
     headlessNoTts.dispose();
   });
 });
+
+describe('recorded announcements without device TTS', () => {
+  it('plays spoken audio when speechSynthesis is unavailable', () => {
+    const playRecorded = vi.fn(() => () => {});
+    const announcer = createBusAnnouncer({
+      speech: null, getAudioContext: () => null, chimeLeadMs: 0,
+      playRecorded,
+    } as Parameters<typeof createBusAnnouncer>[0] & { playRecorded: typeof playRecorded });
+    announcer.announce({ phase: 'arrival', routeNo: '333', stationIndex: 1, stationName: '岭头' });
+    expect(playRecorded).toHaveBeenCalledOnce();
+    expect(playRecorded.mock.calls[0]).toBeDefined();
+    announcer.dispose();
+  });
+});

@@ -125,6 +125,7 @@ export interface AnnounceResult {
 
 export interface BusAnnouncerOptions {
   routeNo?: string;
+  playRecorded?: (script: AnnouncementScript, end: () => void, fail: () => void) => () => void;
   getAudioContext?: () => AudioContextLike | null;
   getAudioDestination?: (ctx: AudioContextLike) => AudioNodeLike | null;
   speech?: SpeechSynthesisLike | null;
@@ -461,6 +462,7 @@ export function createBusAnnouncer(options: BusAnnouncerOptions = {}) {
 
   let playbackSeq = 0;
   let isSpeaking = false;
+  let stopRecorded: (() => void) | null = null;
   let activeUtterance: SpeechUtteranceLike | null = null;
   let leadTimer: ReturnType<typeof setTimeout> | null = null;
   let gapTimer: ReturnType<typeof setTimeout> | null = null;
@@ -532,6 +534,7 @@ export function createBusAnnouncer(options: BusAnnouncerOptions = {}) {
 
   const cancelActiveSpeech = (cancelBrowserQueue: boolean) => {
     playbackSeq++;
+    stopRecorded?.(); stopRecorded = null;
     clearTimers();
     if (activeUtterance) {
       activeUtterance.onend = null;
@@ -567,7 +570,7 @@ export function createBusAnnouncer(options: BusAnnouncerOptions = {}) {
     startPlayback(nextItem.key, nextItem.lap, nextItem.script);
   };
 
-  const startPlayback = (key: string, lap: number, script: AnnouncementScript) => {
+  const startPlayback = (key: string, lap: number, script: AnnouncementScript, recorded = true) => {
     const wasSpeaking = isSpeaking;
     cancelActiveSpeech(wasSpeaking);
     const seq = ++playbackSeq;
@@ -608,6 +611,19 @@ export function createBusAnnouncer(options: BusAnnouncerOptions = {}) {
       muted: false,
     };
     history.push(record);
+
+    if (recorded && options.playRecorded) {
+      isSpeaking = true;
+      stopRecorded = options.playRecorded(script, () => {
+        if (seq !== playbackSeq) return;
+        isSpeaking = false;
+        stopRecorded = null;
+        drainQueuedNext();
+      }, () => {
+        if (seq === playbackSeq) startPlayback(key, lap, script, false);
+      });
+      return;
+    }
 
     if (!speech || plan.length === 0) {
       return;

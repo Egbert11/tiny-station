@@ -191,6 +191,8 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     顺畅模式：全程无路障阻挡，随时顺畅前行 · 靠站停稳自动开关门上下客 · 键盘亦支持 <kbd>W/S/A/D</kbd> 或方向键
   </div>
   <div class="dataNote">327 路使用 OSM 道路快照，含推定路段与示意站位；其余线路按公开站序制作游戏示意道路。场景、路幅、信号灯、客流均为游戏演示，不可据此乘车。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors / ODbL</a></div>
+  <button id="soundTest" type="button">🔊 开启声音 / 试听报站</button>
+  <p id="audioStatus" role="status">iPad 如无声，请先点试听并调高媒体音量。</p>
   <button id="startBtn">发 车</button>
 </div></div>
 
@@ -202,6 +204,7 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     <div><div class="k">距离</div><div class="v" id="nextDist">-</div></div>
     <div><div class="k">服务安全分</div><div class="v" id="score">100</div></div>
     <div><div class="k">运营时间</div><div class="v" id="clock">00:00</div></div>
+    <span id="soundStatus" role="status" style="font-size:12px"></span><button type="button" id="soundRetry" class="mute-btn">🔊 试听 / 恢复声音</button>
     <button type="button" id="muteBtn" class="mute-btn select-none" aria-label="语音报站开关" aria-pressed="false" title="切换语音报站静音">🔊 报站</button>
   </div>
   <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><ul id="stList"></ul></div>

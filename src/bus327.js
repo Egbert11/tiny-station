@@ -1,3 +1,5 @@
+import { requestPlaybackSession } from './audioSession.ts';
+import { createRecordedVoice } from './recordedVoice.ts';
 import * as THREE from 'three';
 import { createBusAnnouncer } from './announcer.ts';
 import { bindDrivingControls } from './controls.ts';
@@ -772,6 +774,7 @@ const AU = {
   muted: false,
   startedNodes: false,
   ensureContext() {
+    requestPlaybackSession(navigator);
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
@@ -844,6 +847,9 @@ const AU = {
 
 /* ===================== 广州公交粤普双语语音报站 ===================== */
 const announcer = createBusAnnouncer({
+  playRecorded: createRecordedVoice(() => AU.ensureContext(), () => AU.master, () => {
+    for (const id of ['audioStatus', 'soundStatus']) $(id).textContent = '报站播放未成功，请点试听重试';
+  }),
   routeNo: CONFIG.routeNo,
   getAudioContext: () => AU.ensureContext(),
   getAudioDestination: () => AU.master || AU.ctx?.destination || null,
@@ -871,6 +877,7 @@ const announcer = createBusAnnouncer({
 });
 
 function unlockAudioAndSpeech() {
+  requestPlaybackSession(navigator);
   AU.ensureContext();
   announcer.unlock();
 }
@@ -1403,6 +1410,24 @@ for (const route of LOCAL_ROUTES) {
 $('routeSelect').onchange = selectRoute;
 selectRoute();
 bindOpts('dirOpts', 'dirSel'); bindOpts('wxOpts', 'wxSel');
+function testSound() {
+  requestPlaybackSession(navigator, true);
+  AU.init();
+  const ctx = AU.ensureContext();
+  const showStatus = () => {
+    for (const id of ['audioStatus', 'soundStatus']) $(id).textContent = ctx?.state === 'running' ? '声音通道已启动，请调高媒体音量' : '声音未开启，请再次点击试听';
+  };
+  if (ctx) ctx.onstatechange = showStatus;
+  showStatus();
+  announcer.setMuted(false);
+  unlockAudioAndSpeech();
+  announcer.announce({ phase: 'next_stop', stationIndex: -1, stationName: CONFIG.directions[G.dirSel].stations[0], routeNo: CONFIG.routeNo, force: true });
+}
+$('soundTest').onclick = testSound;
+$('soundRetry').onclick = testSound;
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) requestPlaybackSession(navigator, true);
+});
 $('startBtn').addEventListener('pointerdown', unlockAudioAndSpeech);
 $('startBtn').onclick = () => {
   unlockAudioAndSpeech();
