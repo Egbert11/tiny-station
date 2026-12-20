@@ -3,6 +3,7 @@ import { createBusAnnouncer } from './announcer.ts';
 import { bindDrivingControls } from './controls.ts';
 import { applySoftCorridor, evadeBusObstacle } from './freeDrive.ts';
 import { ROUTE_396, create396Geo } from './routes396.js';
+import { LOCAL_ROUTES, createLocalGeo } from './localRoutes.js';
 
 /* =====================================================================
  *  CONFIG —— 站点、物理、评分、交通、天气全部集中于此
@@ -59,6 +60,8 @@ let ROUTE_GEO = {"origin":[113.5180729,23.1818795],"routes":{"1":{"coordinates":
 const ROUTE_327 = { routeNo: CONFIG.routeNo, directions: CONFIG.directions, stationEN: CONFIG.stationEN };
 const GEO_327 = ROUTE_GEO;
 const GEO_396 = create396Geo(GEO_327.origin);
+const ROUTES = Object.fromEntries([ROUTE_327, ROUTE_396, ...LOCAL_ROUTES].map(route => [route.routeNo, route]));
+const GEODATA = { '327': GEO_327, '396': GEO_396, ...Object.fromEntries(LOCAL_ROUTES.map(route => [route.routeNo, createLocalGeo(route, GEO_327.origin)])) };
 
 /* ===================== 工具函数 ===================== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1380,17 +1383,22 @@ function finish() {
 function bindOpts(id, key) { document.querySelectorAll(`#${id} .opt`).forEach(o => o.onclick = () => { document.querySelectorAll(`#${id} .opt`).forEach(x => x.classList.remove('sel')); o.classList.add('sel'); G[key] = o.dataset.v; }); }
 G.dirSel = '1'; G.wxSel = 'sunny';
 function selectRoute() {
-  const is396 = $('routeSelect').value === '396';
-  Object.assign(CONFIG, is396 ? ROUTE_396 : ROUTE_327);
-  CONFIG.route.seed = Number(CONFIG.routeNo);
-  ROUTE_GEO = is396 ? GEO_396 : GEO_327;
+  Object.assign(CONFIG, ROUTES[$('routeSelect').value] || ROUTE_327);
+  CONFIG.route.seed = [...CONFIG.routeNo].reduce((seed, c) => seed * 31 + c.charCodeAt(0), 0);
+  ROUTE_GEO = GEODATA[CONFIG.routeNo];
   $('menuRouteNo').textContent = CONFIG.routeNo;
   document.querySelectorAll('#dirOpts .opt').forEach(o => {
     const d = CONFIG.directions[o.dataset.v], stations = d.stations;
     o.querySelector('h3').textContent = `${d.name} ▶ ${stations.at(-1)}`;
     o.querySelector('p').textContent = `${stations[0]} 发车，共 ${stations.length} 站`;
   });
-  $('routeNote').textContent = is396 ? '396 路：公开站序参考，去程29站 / 返程28站。道路、里程与停靠位均为游戏示意，不能据此乘车。' : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
+  $('routeNote').textContent = CONFIG.routeNo !== '327' ? `${CONFIG.routeNo} 路：公开站序参考，去程 ${CONFIG.directions[1].stations.length} 站 / 返程 ${CONFIG.directions[2].stations.length} 站。道路、里程与停靠位为游戏示意，不能据此乘车。` : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
+}
+for (const route of LOCAL_ROUTES) {
+  const option = document.createElement('option');
+  option.value = route.routeNo;
+  option.textContent = `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
+  $('routeSelect').appendChild(option);
 }
 $('routeSelect').onchange = selectRoute;
 selectRoute();
@@ -1407,8 +1415,8 @@ function startGame() {
   selectRoute();
   $('routeNo').textContent = CONFIG.routeNo;
   $('navmap').querySelector('summary').textContent = `${CONFIG.routeNo} 导航地图 · 可折叠`;
-  $('mapLegend').firstChild.textContent = CONFIG.routeNo === '396' ? '橙虚线：游戏示意道路；站位及里程为示意。' : '青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸';
-  $('routeMap').setAttribute('aria-label', CONFIG.routeNo === '396' ? '396路游戏示意线路与车辆位置' : 'WGS84线路与车辆实时位置');
+  $('mapLegend').firstChild.textContent = CONFIG.routeNo !== '327' ? '橙虚线：游戏示意道路；站位及里程为示意。' : '青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸';
+  $('routeMap').setAttribute('aria-label', CONFIG.routeNo !== '327' ? `${CONFIG.routeNo}路游戏示意线路与车辆位置` : 'WGS84线路与车辆实时位置');
   G.dir = +G.dirSel;
   buildRoute(G.dir);
   R.lapStartTime = G.time;
