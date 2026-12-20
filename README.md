@@ -61,3 +61,7 @@ npm run build
 - 以原30站环线站序叠加2026-08-26总站迁移及新增站点公告，新增天鹅中路（龙眼寨）、天鹅谷（鹅山经济社）双向停靠；游戏站序及里程仅供演示。
 - 来源：https://www.modiauto.com.cn/cx/bus_39035.html 、https://jtj.gz.gov.cn/zwgg/ywgg/ggjt/gjxldzgg/content/post_10972091.html 、https://chelaile.net.cn/routes/guangzhou/328 。
 - `createLocalGeo` 和菜单支持单行向 `loop` 配置，切入环线时重置此前的返程选择；所有新增站名附带离线普通话录音。
+
+## 手机 HUD 布局（2026-12-20）
+- 仪表盘使用明确高度与底部间距，字幕位置由仪表盘尺寸计算。小屏按钮自适应宽度，顶部信息和声音按钮分行；极窄屏/矮屏优先显示普通话字幕，保留完整语音。
+- `scripts/check-hud-layout.cjs` 使用 Playwright 检查10种横竖屏尺寸下仪表盘、字幕、按钮、顶部信息的矩形重叠及裁切。需要安装 Playwright；可用 `NODE_PATH` 指向其 node_modules，用 `BROWSER_EXECUTABLE` 指定本机浏览器，再运行 `node scripts/check-hud-layout.cjs`。
