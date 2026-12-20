@@ -114,12 +114,25 @@ describe('327 bus simulator integration', () => {
       'wxOpts',
       'startBtn',
       'hud',
+      'muteBtn',
       'routeMap',
       'gauge',
       'result',
     ]) {
       expect(html).toContain(`id="${id}"`);
     }
+
+    // Mute toggle lives strictly inside the top HUD bar, never crowding the 4 bottom driving buttons
+    const topBlockMatch = html.match(/<div id="top"[\s\S]*?<div id="prog"/);
+    expect(topBlockMatch?.[0]).toContain('id="muteBtn"');
+  });
+
+  it('wires Guangzhou Bus voice announcer and gesture unlock into bus327 runtime', () => {
+    expect(script).toContain("import { createBusAnnouncer } from './announcer.ts';");
+    expect(script).toContain('unlockAudioAndSpeech');
+    expect(script).toContain('announceDeparture');
+    expect(script).toContain('announceArrival');
+    expect(script).toContain('announceNextStop');
   });
 
   it('embeds Three.js module import, route geodata, and both directions', () => {
@@ -166,6 +179,7 @@ describe('tablet two-handed 4-button driving controls', () => {
     const btnAccel = new MockButton('thr');
     const win = new MockWindow();
     const hold = createDrivingHoldState();
+    const onInteract = vi.fn();
 
     const controller = bindDrivingControls(
       {
@@ -173,11 +187,13 @@ describe('tablet two-handed 4-button driving controls', () => {
       },
       hold,
       win,
+      { onInteract },
     );
 
     // Left thumb holds Left (pointerId 1), Right thumb simultaneously holds Accelerate (pointerId 2)
     btnLeft.dispatch('pointerdown', { pointerId: 1, pointerType: 'touch' });
     btnAccel.dispatch('pointerdown', { pointerId: 2, pointerType: 'touch' });
+    expect(onInteract).toHaveBeenCalledTimes(2);
 
     expect(hold).toEqual({ left: true, right: false, thr: true, brk: false });
     expect(btnLeft.classes.has('on')).toBe(true);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBusAnnouncer } from './announcer.ts';
 import { bindDrivingControls } from './controls.ts';
 import { applySoftCorridor, evadeBusObstacle } from './freeDrive.ts';
 
@@ -760,9 +761,32 @@ function updateAI(dt) {
 /* ===================== 音频 ===================== */
 const AU = {
   ctx: null,
+  muted: false,
+  startedNodes: false,
+  ensureContext() {
+    if (!this.ctx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      try { this.ctx = new Ctx(); } catch { return null; }
+      const c = this.ctx;
+      this.master = c.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.7;
+      this.master.connect(c.destination);
+    }
+    if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+      try {
+        const p = this.ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {
+        // Retry on next user gesture.
+      }
+    }
+    return this.ctx;
+  },
   init() {
-    try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
-    const c = this.ctx; this.master = c.createGain(); this.master.gain.value = 0.7; this.master.connect(c.destination);
+    const c = this.ensureContext();
+    if (!c || this.startedNodes) return;
+    this.startedNodes = true;
     // 电机啸叫
     this.mo = c.createOscillator(); this.mo.type = 'sawtooth'; this.mo2 = c.createOscillator(); this.mo2.type = 'sine';
     this.mf = c.createBiquadFilter(); this.mf.type = 'lowpass'; this.mf.frequency.value = 900;
@@ -774,28 +798,34 @@ const AU = {
     const mk = (f, q) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const bf = c.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = f; bf.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(bf); bf.connect(g); g.connect(this.master); s.start(); return g; };
     this.rainG = mk(2500, 0.5); this.windG = mk(500, 0.6); this.roadG = mk(160, 0.8);
   },
+  setMuted(m) {
+    this.muted = Boolean(m);
+    if (this.master && this.ctx) {
+      this.master.gain.setValueAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime);
+    }
+    if (this.muted) this.hornOff();
+  },
   tone(f, d, type = 'sine', vol = .2, t0 = 0, f2) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + t0;
+    if (!this.ctx || !this.master || this.muted) return; const c = this.ctx, t = c.currentTime + t0;
     const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.linearRampToValueAtTime(f2, t + d);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + d + .05);
   },
   noise(d, vol, freq, t0 = 0, type = 'lowpass') {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + t0;
+    if (!this.ctx || !this.master || !this.noiseBuf || this.muted) return; const c = this.ctx, t = c.currentTime + t0;
     const s = c.createBufferSource(); s.buffer = this.noiseBuf; const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = c.createGain();
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + d);
   },
-  chime() { this.tone(988, .6, 'sine', .22); this.tone(784, .9, 'sine', .22, .32); },
   card() { this.tone(2730, .12, 'square', .07); },
   door() { this.noise(.7, .35, 1800, 0, 'highpass'); for (let i = 0; i < 3; i++) this.tone(1320, .12, 'square', .06, .1 + i * .3); },
   tick(on) { this.tone(on ? 1900 : 1500, .03, 'square', .05); },
   thump() { this.noise(.4, .8, 300); this.tone(70, .3, 'sine', .5); },
   thunder() { this.noise(3.5, 1.0, 180, rr(.3, 1.5)); },
-  hornOn() { if (!this.ctx || this.horn) return; const c = this.ctx; const g = c.createGain(); g.gain.value = .12; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200; f.connect(g); g.connect(this.master);
+  hornOn() { if (!this.ctx || !this.master || this.muted || this.horn) return; const c = this.ctx; const g = c.createGain(); g.gain.value = .12; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2200; f.connect(g); g.connect(this.master);
     this.horn = [392, 494].map(fr => { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = fr; o.connect(f); o.start(); return o; }); },
   hornOff() { if (this.horn) { this.horn.forEach(o => o.stop()); this.horn = null; } },
   update(dt, thr) {
-    if (!this.ctx) return; const v = Math.abs(B.v), t = this.ctx.currentTime;
+    if (!this.ctx || !this.startedNodes) return; const v = Math.abs(B.v), t = this.ctx.currentTime;
     this.mo.frequency.setTargetAtTime(40 + v * 9, t, .1); this.mo2.frequency.setTargetAtTime(300 + v * 55, t, .1);
     this.mg.gain.setTargetAtTime(0.012 + thr * 0.035 * Math.min(1, v / 3 + .3) + (v > 0.5 && !thr ? 0.012 : 0), t, .15);
     this.windG.gain.setTargetAtTime(Math.min(.25, v * v * 0.0008), t, .3);
@@ -804,39 +834,84 @@ const AU = {
   }
 };
 
-/* ===================== 三语报站 ===================== */
-const VOICE = {
-  list: [],
-  init() { if (!window.speechSynthesis) return; const ld = () => this.list = speechSynthesis.getVoices(); ld(); speechSynthesis.onvoiceschanged = ld; },
-  find(lang) {
-    const L = this.list.map(v => [v, (v.lang || '').replace('_', '-').toLowerCase(), (v.name || '').toLowerCase()]);
-    if (lang === 'zh-HK') return (L.find(x => x[1] === 'zh-hk' || x[1].startsWith('yue') || /cantonese|粤|hong kong/.test(x[2])) || [])[0];
-    if (lang === 'zh-CN') return (L.find(x => x[1] === 'zh-cn') || L.find(x => x[1].startsWith('zh') && !/hk|tw/.test(x[1])) || [])[0];
-    return (L.find(x => x[1] === 'en-us') || L.find(x => x[1].startsWith('en')) || [])[0];
+/* ===================== 广州公交粤普双语语音报站 ===================== */
+const announcer = createBusAnnouncer({
+  routeNo: CONFIG.routeNo,
+  getAudioContext: () => AU.ensureContext(),
+  getAudioDestination: () => AU.master || AU.ctx?.destination || null,
+  onSubtitles(script) {
+    const sb = $('sub');
+    if (!sb) return;
+    if (!script) {
+      sb.style.display = 'none';
+      return;
+    }
+    $('subYue').textContent = '粤：' + script.yue;
+    $('subCn').textContent = '普：' + script.cn;
+    $('subEn').textContent = 'EN: ' + script.en;
+    sb.style.display = 'block';
   },
-  say(yue, cn, en) {
-    $('subYue').textContent = '粤：' + yue; $('subCn').textContent = '普：' + cn; $('subEn').textContent = 'EN: ' + en;
-    const sb = $('sub'); sb.style.display = 'block'; clearTimeout(this.tm); this.tm = setTimeout(() => sb.style.display = 'none', 11000);
-    AU.chime();
-    if (!window.speechSynthesis) return;
-    speechSynthesis.cancel();
-    const miss = [];
-    [['zh-HK', yue], ['zh-CN', cn], ['en-US', en]].forEach(([lang, text]) => {
-      const v = this.find(lang); if (!v) { miss.push(lang); return; }
-      const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang; u.rate = lang === 'en-US' ? 0.95 : 1.0; u.volume = 1;
-      setTimeout(() => speechSynthesis.speak(u), 700);
-    });
-    if (miss.length && !this.warned) { this.warned = true; toast('未找到语音包：' + miss.join('/') + '，已降级为字幕+提示音', 'info'); }
-  }
-};
-function announce(type, i) {
-  const st = R.stations[i], n = nameOuter(st.name) === st.name ? st.name : st.name, en = st.en;
+  onMuteChange(isMuted) {
+    AU.setMuted(isMuted);
+    const btn = $('muteBtn');
+    if (btn) {
+      btn.classList.toggle('muted', isMuted);
+      btn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+      btn.textContent = isMuted ? '🔇 静音' : '🔊 报站';
+    }
+  },
+});
+
+function unlockAudioAndSpeech() {
+  AU.ensureContext();
+  announcer.unlock();
+}
+
+function announceDeparture() {
+  if (!R || !R.stations.length) return;
+  const origin = R.stations[0];
+  const nextSt = R.stations[1] || origin;
   const term = R.stations[R.stations.length - 1];
-  if (type === 'origin') VOICE.say(`欢迎搭乘327路巴士，本车开往${term.name}，请由前门上车，自觉拍卡。`, `欢迎乘坐327路公交车，本车开往${term.name}，请从前门上车，主动刷卡投币。`, `Welcome aboard Bus Route 327 to ${term.en}. Please board at the front door.`);
-  else if (type === 'next') VOICE.say(`车辆起步，请企稳扶好。下一站：${n}，落车嘅乘客请准备。`, `车辆起步，请站稳扶好。下一站：${n}，下车的乘客请做好准备。`, `Next stop: ${en}. Please get ready to exit.`);
-  else if (type === 'approach') VOICE.say(`前面到站：${n}，请由后门落车。`, `前方到站：${n}，请从后门下车。`, `We are arriving at ${en}.`);
-  else if (type === 'arrive') VOICE.say(`${n}到喇，请由后门落车，落车请注意安全。`, `${n}到了，请从后门下车，下车请注意安全。`, `This is ${en}. Please exit through the rear door.`);
-  else if (type === 'terminal') VOICE.say(`终点站${n}到喇，请带齐随身物品落车，多谢搭乘。`, `终点站${n}到了，请带好随身物品下车，感谢乘坐。`, `This is the terminal, ${en}. Please take all your belongings. Thank you.`);
+  announcer.announce({
+    phase: 'departure',
+    stationIndex: 0,
+    stationName: origin.name,
+    stationEn: origin.en,
+    nextStationName: nextSt.name,
+    nextStationEn: nextSt.en,
+    terminusName: term.name,
+    terminusEn: term.en,
+  });
+}
+
+function announceArrival(i) {
+  if (!R || i < 0 || i >= R.stations.length) return;
+  if (i === 0) {
+    announceDeparture();
+    return;
+  }
+  const st = R.stations[i];
+  const isTerminal = i === R.stations.length - 1;
+  announcer.announce({
+    phase: isTerminal ? 'terminal' : 'arrival',
+    stationIndex: i,
+    stationName: st.name,
+    stationEn: st.en,
+  });
+}
+
+function announceNextStop(i) {
+  if (!R || i <= 0 || i >= R.stations.length) return;
+  if (i === 1 && (announcer.isBusy() || G.time - (R.lapStartTime || 0) < 8)) return;
+  const st = R.stations[i];
+  announcer.announce({
+    phase: 'next_stop',
+    stationIndex: i,
+    stationName: st.name,
+    stationEn: st.en,
+    nextStationName: st.name,
+    nextStationEn: st.en,
+  });
 }
 
 /* ===================== 游戏状态 ===================== */
@@ -936,7 +1011,16 @@ addEventListener('keydown', e => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyH') AU.hornOff(); });
-bindDrivingControls(document, hold, window);
+bindDrivingControls(document, hold, window, { onInteract: unlockAudioAndSpeech });
+for (const evt of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) {
+  window.addEventListener(evt, unlockAudioAndSpeech, { capture: true, passive: true });
+}
+if ($('muteBtn')) {
+  $('muteBtn').addEventListener('click', e => {
+    e.stopPropagation();
+    announcer.toggleMute();
+  });
+}
 $('btns').addEventListener('contextmenu', e => e.preventDefault());
 let drag = null;
 $('gl').addEventListener('pointerdown', e => {
@@ -958,8 +1042,8 @@ let alightTimer = 0;
 function stationReady(i) {
   const st = R.stations[i]; if (!st) return false;
   const dx = B.x + Math.sin(B.h) * 4.5 - Math.cos(B.h) * 1.25, dz = B.z + Math.cos(B.h) * 4.5 + Math.sin(B.h) * 1.25;
-  const q = project(dx, dz, B.idx), p = posAt(st.s), aligned = Math.abs(angleDiff(B.h, p.h)) < .75;
-  return q.s > st.s - 18 && q.s < st.s + 12 && q.off > 5.2 && q.off < 13.0 && aligned && Math.abs(B.v) < .3;
+  const q = project(dx, dz, B.idx), p = posAt(st.s), aligned = Math.abs(angleDiff(B.h, p.h)) < .85;
+  return q.s > st.s - 20 && q.s < st.s + 14 && q.off > 1.5 && q.off < 13.0 && aligned && Math.abs(B.v) < .35;
 }
 function toggleDoor(k) {
   const open = !B.doorOpen[k];
@@ -977,26 +1061,29 @@ function toggleDoor(k) {
 function arrive(i) {
   R.current = i; const st = R.stations[i];
   const last = i === R.stations.length - 1;
-  if (i === 0) announce('origin', 0); else announce(last ? 'terminal' : 'arrive', i);
+  announceArrival(i);
+  st.preAnn = true;
   st.state = 'cur';
   boardQ = st.waiting.slice(); st.waiting = [];
   const n = last ? B.pax : Math.min(B.pax, Math.round(B.pax * rr(.15, .5)));
   alightQ = new Array(n).fill(0);
   G.served++;
   B.doorDwell = 0;
-  toast(last ? `到达终点站：${st.name}！继续加速可顺畅开启下一圈` : `到站：${st.name}（自动开关门 · 上客 ${boardQ.length} / 下客 ${n}）`, 'good');
+  if (i > 0) {
+    toast(last ? `到达终点站：${st.name}！继续加速可顺畅开启下一圈` : `到站：${st.name}（自动开关门 · 上客 ${boardQ.length} / 下客 ${n}）`, 'good');
+  }
 }
 function depart() {
   const i = R.current; R.stations[i].state = 'done'; R.current = null; R.next = i + 1;
   boardQ.forEach(p => R.stations[i].waiting.push(p)); boardQ = []; alightQ = [];
   walkers = walkers.filter(w => { if (w.board) { R.stations[i].waiting.push(w.m); return false; } return true; });
-  if (R.next < R.stations.length) announce('next', R.next);
+  if (R.next < R.stations.length) announceNextStop(R.next);
   buildProgress();
 }
 function updateStations(dt) {
   const f = B.s + 5;
-  // 按下加速时立即自动关门顺畅起步，绝不卡车或扣分
-  if (B.thr && (B.doorOpen[0] || B.doorOpen[1])) {
+  // 按下加速或车辆行驶时立即自动关门顺畅起步，绝不卡车或扣分
+  if ((B.thr || Math.abs(B.v) > 0.8) && (B.doorOpen[0] || B.doorOpen[1])) {
     B.doorOpen[0] = false; B.doorOpen[1] = false; B.flags.doorStart = false;
     AU.door();
   }
@@ -1010,10 +1097,19 @@ function updateStations(dt) {
   if (R.current !== null && !B.doorOpen[0] && !B.doorOpen[1] && Math.abs(B.v) > 1.2 && R.current < R.stations.length - 1) depart();
   if (R.current === null && R.next < R.stations.length) {
     const st = R.stations[R.next];
-    if (!st.preAnn && R.next > 0 && st.s - f < 160 && st.s - f > 0) { st.preAnn = true; announce('approach', R.next); }
-    if (f > st.s + 30) {
+    if (!st.preAnn && R.next > 0 && st.s - f <= 55 && st.s - f > -24) {
+      st.preAnn = true;
+      announceArrival(R.next);
+    }
+    if (f > st.s + 28) {
+      if (R.next > 0 && !st.preAnn) {
+        st.preAnn = true;
+        announceArrival(R.next);
+      }
       st.state = 'done';
-      R.next++; if (R.next < R.stations.length) announce('next', R.next); buildProgress();
+      R.next++;
+      if (R.next < R.stations.length) announceNextStop(R.next);
+      buildProgress();
     }
   }
   // 上下客与自动关门
@@ -1098,8 +1194,10 @@ function updateBus(dt) {
   const pr = project(B.x, B.z, B.idx); B.idx = pr.idx; B.s = pr.s; B.off = pr.off;
   const corridor = applySoftCorridor(B, { routeLen: R.len, rearAxleZ: C.rearAxleZ, posAt, project });
   if (corridor.wrapped) {
-    R.current = null; R.next = 0; R.trace = [];
+    R.current = null; R.next = 0; R.trace = []; R.lapStartTime = G.time;
     R.stations.forEach(st => { st.state = ''; st.preAnn = false; });
+    announcer.nextLap();
+    announceDeparture();
     buildProgress();
     toast('已完成本趟线路，无缝开启新一圈驾驶！', 'good');
   }
@@ -1270,14 +1368,18 @@ function finish() {
 function bindOpts(id, key) { document.querySelectorAll(`#${id} .opt`).forEach(o => o.onclick = () => { document.querySelectorAll(`#${id} .opt`).forEach(x => x.classList.remove('sel')); o.classList.add('sel'); G[key] = o.dataset.v; }); }
 G.dirSel = '1'; G.wxSel = 'sunny';
 bindOpts('dirOpts', 'dirSel'); bindOpts('wxOpts', 'wxSel');
+$('startBtn').addEventListener('pointerdown', unlockAudioAndSpeech);
 $('startBtn').onclick = () => {
+  unlockAudioAndSpeech();
   $('startBtn').textContent = '正在生成线路…';
   setTimeout(startGame, 30);
 };
 function startGame() {
-  AU.init(); VOICE.init();
+  AU.init();
+  announcer.unlock();
   G.dir = +G.dirSel;
   buildRoute(G.dir);
+  R.lapStartTime = G.time;
   makeBus(); buildWorld(); buildRain();
   drawLED();
   // 初始位置：首站港湾内
@@ -1296,9 +1398,11 @@ function startGame() {
   $('dirLbl').textContent = CONFIG.directions[G.dir].name + ' · 开往';
   $('progT').textContent = `站点进度（${CONFIG.directions[G.dir].name}：${nameOuter(R.stations[0].name)} → ${nameOuter(R.stations[R.stations.length - 1].name)}）`;
   $('navmap').open = innerWidth > 1280 && innerHeight > 860;
-  buildProgress(); layoutMirrors();
   $('menu').style.display = 'none'; $('hud').style.display = 'block';
   G.started = true;
+  arrive(0);
+  B.doorOpen[0] = true;
+  buildProgress(); layoutMirrors();
   toast('左手控制左转/右转，右手控制刹车/加速，全程顺畅无阻挡！', 'good');
   last = performance.now(); requestAnimationFrame(loop);
 }
@@ -1333,4 +1437,4 @@ function loop(now) {
   }
 }
 
-window.__BUS327__ = { G, B, hold, finish, posAt, project, get R() { return R; }, get AI() { return AI; } };
+window.__BUS327__ = { G, B, hold, finish, posAt, project, announcer, get R() { return R; }, get AI() { return AI; } };

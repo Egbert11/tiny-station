@@ -61,6 +61,10 @@ export function createDrivingHoldState(): DrivingHoldState {
   return { left: false, right: false, thr: false, brk: false };
 }
 
+export interface BindDrivingControlsOptions {
+  onInteract?: () => void;
+}
+
 /**
  * Binds multi-touch pointer events for the 4 tablet driving buttons
  * (left, right, thr, brk) using pointerId-tracked sets and pointer capture,
@@ -71,6 +75,7 @@ export function bindDrivingControls(
   root: ControlRootLike,
   hold: Record<string, boolean>,
   targetWindow?: WindowTargetLike,
+  options?: BindDrivingControlsOptions,
 ) {
   const pointerSets: Record<DrivingControlKey, Set<number>> = {
     left: new Set<number>(),
@@ -130,6 +135,7 @@ export function bindDrivingControls(
       }
       e.preventDefault?.();
       e.stopPropagation?.();
+      options?.onInteract?.();
 
       const pid = typeof e.pointerId === 'number' ? e.pointerId : 0;
       releasePointerEverywhere(pid);

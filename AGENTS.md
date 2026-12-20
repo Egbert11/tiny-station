@@ -9,10 +9,11 @@
 - `index.html`：主页面结构、样式、开始菜单、HUD 与结算界面
 - `src/main.ts`：Vite 入口，引入 `src/bus327.js`
 - `src/bus327.js`：327 路 3D 模拟驾驶完整逻辑与嵌入 WGS84 线路快照（本地打包 Three.js，不依赖外部 CDN importmap）
+- `src/announcer.ts`：广州公交 327 路语音报站模块（Web Audio 柔和叮咚提示音、粤语优先 + 普通话双语播报与无粤语语音包安全回退、平板/移动端首次手势解锁 `AudioContext` 与 `speechSynthesis`、单站单阶段防抖去重与静音开关）
 - `src/controls.ts`：平板双手四键（`left`/`right`/`thr`/`brk`）多指 `PointerEvent`（按 `pointerId` 追踪与 `setPointerCapture`）控制器
 - `src/freeDrive.ts`：无阻挡软走廊引导、终点无缝循环与 AI 车辆礼让避开逻辑（确保车辆不被路沿、车辆或尽头空气墙卡停）
 - `src/bus327.d.ts`：`./bus327.js` 的 TypeScript 模块声明
-- `src/bus327.test.ts`：页面四键布局、多指并发触控与无障碍连续行驶单元测试
+- `src/announcer.test.ts` & `src/bus327.test.ts`：语音报站、页面四键布局、多指并发触控与无障碍连续行驶单元测试
 - `.github/workflows/deploy.yml`：推送 `main` 后自动执行 `test -> lint -> build -> SSH/tar 部署 dist/`
 
 ## 常用命令

@@ -35,6 +35,9 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 #top .v{font-size:14px;font-weight:bold;max-width:210px;overflow:hidden;text-overflow:ellipsis}
 #routeNo{background:#18a058;font-family:Consolas,monospace;font-size:22px!important;display:flex;align-items:center}
 #score.v{color:#7dffb0}
+.mute-btn{align-self:center;margin:0 7px;padding:5px 9px;font-size:12px;font-weight:bold;line-height:1.2;border-radius:7px;border:1px solid rgba(120,210,255,.35);background:rgba(24,160,88,.32);color:#fff;white-space:nowrap;flex-shrink:0;pointer-events:auto;cursor:pointer;touch-action:manipulation;transition:background .15s,border-color .15s}
+.mute-btn:hover{border-color:#7dffb0;background:rgba(24,160,88,.5)}
+.mute-btn.muted{background:rgba(160,42,42,.48);border-color:rgba(255,140,140,.5);color:#ffd8d8}
 #prog{position:absolute;left:max(10px, env(safe-area-inset-left, 0px) + 8px);top:max(10px, env(safe-area-inset-top, 0px) + 6px);width:184px;max-height:31vh;padding:8px 10px;overflow:hidden}
 #prog .t{font-size:10px;opacity:.78;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #prog ul{list-style:none;position:relative;transition:transform .4s}
@@ -126,7 +129,8 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 @media(max-width:720px){
   #top{left:8px;right:8px;top:max(6px, env(safe-area-inset-top, 0px) + 4px)}
   #top .v{max-width:130px;font-size:11px}
-  #top>div:nth-child(5),#top>div:last-child{display:none}
+  #top>div:nth-child(5),#top>div:nth-child(6){display:none}
+  .mute-btn{margin:0 4px;padding:4px 7px;font-size:11px}
   #prog{top:58px;left:8px;width:132px;max-height:22vh}
   #prog li{font-size:10px}
   #navmap{top:58px;right:8px;width:186px;font-size:10px}
@@ -192,6 +196,7 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     <div><div class="k">距离</div><div class="v" id="nextDist">-</div></div>
     <div><div class="k">服务安全分</div><div class="v" id="score">100</div></div>
     <div><div class="k">运营时间</div><div class="v" id="clock">00:00</div></div>
+    <button type="button" id="muteBtn" class="mute-btn select-none" aria-label="语音报站开关" aria-pressed="false" title="切换语音报站静音">🔊 报站</button>
   </div>
   <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><ul id="stList"></ul></div>
   <details id="navmap" class="panel"><summary>327 导航地图 · 可折叠</summary><div style="margin-top:5px"><button id="mapMode" type="button">全线</button> <button id="mapMinus" type="button" aria-label="缩小地图">−</button> <button id="mapPlus" type="button" aria-label="放大地图">＋</button> <button id="mapExpand" type="button">展开大图</button></div><canvas id="routeMap" aria-label="WGS84线路与车辆实时位置"></canvas><div id="navInfo"></div><div id="navTip">点击/悬停站点编号查看全名与定位质量</div><div class="mapLegend">青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸<br>橙色空心圈：示意停靠位 · 绿：已驶轨迹 · 黄：下一站<br>真实道路参考 / 非实景测绘<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · <a id="mapSource" target="_blank" rel="noopener">OSM来源</a></div></details>
