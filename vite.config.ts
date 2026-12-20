@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: '广州公交 327 路模拟驾驶 · 小小站长',
-        short_name: '327路公交',
-        description: '广州黄埔区 327 路纯电动公交车 3D 模拟驾驶，含 WGS84 线路参考、三语报站与天气系统',
+        name: '广州公交 327 / 396 路模拟驾驶 · 小小站长',
+        short_name: '小小站长公交',
+        description: '广州黄埔区 327 / 396 路纯电动公交车 3D 模拟驾驶，含 WGS84 线路参考、三语报站与天气系统',
         theme_color: '#18a058',
         background_color: '#06120d',
         display: 'standalone',

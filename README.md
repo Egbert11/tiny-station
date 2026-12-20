@@ -31,3 +31,9 @@ npm run build
 - `SERVER_USER`
 - `SERVER_SSH_KEY`
 - `SERVER_DEPLOY_PATH`
+
+## 396 路与路线选择
+- 发车前选择 327 / 396 路，方向、站牌、车身路号、三语报站、导航与结算随路线切换。
+- `src/routes396.js`：396 去程 29 站、返程 28 站及英文站名，包含彩频路/玉树新村口、黄埔军校小学等方向差异。
+- 396 道路和里程为游戏示意，不显示 WGS84 坐标；327 保留原 OSM 数据。
+- 站序核对：2026-12-20，https://m.modiauto.com.cn/cx/bus_693.html 和 https://www.modiauto.com.cn/cx/bus_69938.html 。

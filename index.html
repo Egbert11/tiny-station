@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-<title>广州公交 327 路模拟驾驶</title>
+<title>广州公交 327 / 396 路模拟驾驶</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;height:100dvh;overflow:hidden;background:#000;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#fff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -167,14 +167,20 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 <div id="flash"></div>
 
 <div id="menu"><div class="box panel">
-  <h1><b>327</b>广州公交模拟驾驶</h1>
-  <div class="sub">黄埔区 · 萝岗香雪 ⇄ 长岭居 · 纯电动公交车 · 三语报站 · 平板双手畅玩</div>
-  <div class="lbl">① 选择行驶方向</div>
+  <h1><b id="menuRouteNo">327</b>广州公交模拟驾驶</h1>
+  <div class="sub">黄埔区 · 327 / 396 双线路 · 纯电动公交车 · 三语报站 · 平板双手畅玩</div>
+  <div class="lbl">① 选择公交线路</div>
+  <select id="routeSelect" aria-label="选择公交线路" style="width:100%;padding:12px;font-size:16px;border-radius:8px;background:#123c30;color:#fff">
+    <option value="327">327 路 · 萝岗香雪 ⇄ 长岭路（贤江西）</option>
+    <option value="396">396 路 · 永和贤江 ⇄ 科学城彩频路</option>
+  </select>
+  <p id="routeNote" class="dataNote"></p>
+  <div class="lbl">② 选择行驶方向</div>
   <div class="row" id="dirOpts">
     <div class="opt sel" data-v="1"><h3>去程 ▶ 长岭路（贤江西）总站</h3><p>萝岗香雪（梅花世界）总站 发车，经香雪大道、开萝大道、水元东路、长贤路、萝岭路、岭头，共 23 站</p></div>
     <div class="opt" data-v="2"><h3>返程 ▶ 萝岗香雪（梅花世界）总站</h3><p>长岭路（贤江西）总站 发车，经贤江西、长岭居（山景城）、岭头、萝岭路、开萝大道，共 23 站</p></div>
   </div>
-  <div class="lbl">② 选择天气 / 时段</div>
+  <div class="lbl">③ 选择天气 / 时段</div>
   <div class="row" id="wxOpts">
     <div class="opt sel" data-v="sunny"><h3>☀ 晴天午后</h3><p>能见度高，适合熟悉线路</p></div>
     <div class="opt" data-v="dusk"><h3>🌇 黄昏晚高峰</h3><p>夕阳低照，路灯与楼宇亮灯，车流更密</p></div>
@@ -184,7 +190,7 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     平板双手操作：左手按住 <kbd>◀ 左转</kbd> <kbd>右转 ▶</kbd> · 右手按住 <kbd>■ 刹车</kbd> <kbd>▲ 加速</kbd>（支持左右手同时按住）<br>
     顺畅模式：全程无路障阻挡，随时顺畅前行 · 靠站停稳自动开关门上下客 · 键盘亦支持 <kbd>W/S/A/D</kbd> 或方向键
   </div>
-  <div class="dataNote">真实道路参考 / 非实景测绘 · WGS84 OSM 快照（2026-12-07）。场景、路幅、信号灯、客流均为游戏演示，不代表实际道路设施。23站名称按游戏设定保留，不能据此乘车。去程尾段为有向道路图推定，未核验转向限制；返程原 relation 仅18站，缺贤江西等绕行，当前保留明确示意站位（可偏离参考约926m），未冒充精确返程。水东街口、北师大学校等新增站名与站位未核实；所有停靠点为游戏投影。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors / ODbL</a></div>
+  <div class="dataNote">327 路使用 OSM 道路快照，含推定路段与示意站位；396 路按公开站序制作游戏示意道路。场景、路幅、信号灯、客流均为游戏演示，不可据此乘车。<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors / ODbL</a></div>
   <button id="startBtn">发 车</button>
 </div></div>
 
@@ -199,7 +205,7 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     <button type="button" id="muteBtn" class="mute-btn select-none" aria-label="语音报站开关" aria-pressed="false" title="切换语音报站静音">🔊 报站</button>
   </div>
   <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><ul id="stList"></ul></div>
-  <details id="navmap" class="panel"><summary>327 导航地图 · 可折叠</summary><div style="margin-top:5px"><button id="mapMode" type="button">全线</button> <button id="mapMinus" type="button" aria-label="缩小地图">−</button> <button id="mapPlus" type="button" aria-label="放大地图">＋</button> <button id="mapExpand" type="button">展开大图</button></div><canvas id="routeMap" aria-label="WGS84线路与车辆实时位置"></canvas><div id="navInfo"></div><div id="navTip">点击/悬停站点编号查看全名与定位质量</div><div class="mapLegend">青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸<br>橙色空心圈：示意停靠位 · 绿：已驶轨迹 · 黄：下一站<br>真实道路参考 / 非实景测绘<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · <a id="mapSource" target="_blank" rel="noopener">OSM来源</a></div></details>
+  <details id="navmap" class="panel"><summary>327 导航地图 · 可折叠</summary><div style="margin-top:5px"><button id="mapMode" type="button">全线</button> <button id="mapMinus" type="button" aria-label="缩小地图">−</button> <button id="mapPlus" type="button" aria-label="放大地图">＋</button> <button id="mapExpand" type="button">展开大图</button></div><canvas id="routeMap" aria-label="WGS84线路与车辆实时位置"></canvas><div id="navInfo"></div><div id="navTip">点击/悬停站点编号查看全名与定位质量</div><div id="mapLegend" class="mapLegend">青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸<br>橙色空心圈：示意停靠位 · 绿：已驶轨迹 · 黄：下一站<br>真实道路参考 / 非实景测绘<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · <a id="mapSource" target="_blank" rel="noopener">OSM来源</a></div></details>
   <div id="toasts"></div>
   <div id="sub" class="panel"><div class="yue" id="subYue"></div><div id="subCn"></div><div class="en" id="subEn"></div></div>
   <div class="mframe" id="mfL"></div><div class="mframe" id="mfR"></div>

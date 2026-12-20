@@ -99,7 +99,7 @@ class MockWindow implements WindowTargetLike {
 
 describe('327 bus simulator integration', () => {
   it('loads the app through Vite without external CDN importmap', () => {
-    expect(html).toContain('<title>广州公交 327 路模拟驾驶</title>');
+    expect(html).toContain('<title>广州公交 327 / 396 路模拟驾驶</title>');
     expect(html).toContain('<script type="module" src="/src/main.ts"></script>');
     expect(html).not.toContain('cdn.jsdelivr.net');
     expect(html).not.toContain('importmap');
@@ -137,7 +137,7 @@ describe('327 bus simulator integration', () => {
 
   it('embeds Three.js module import, route geodata, and both directions', () => {
     expect(script).toContain("import * as THREE from 'three';");
-    expect(script).toContain('const ROUTE_GEO =');
+    expect(script).toContain('let ROUTE_GEO =');
     expect(script).toContain("routeNo: '327'");
     expect(script).toContain('萝岗香雪（梅花世界）总站');
     expect(script).toContain('长岭路（贤江西）总站');

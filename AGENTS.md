@@ -27,3 +27,9 @@
 - **构建门禁**：每次提交前必须确保 `npm test`、`npm run lint`、`npm run build` 全部通过。
 - **数据来源声明**：线路参考使用嵌入的 WGS84 OSM 快照（2026-12-07），仅作游戏演示，不可据此乘车。
 - **部署安全**：服务器信息全走 GitHub Secrets（`SERVER_HOST` / `SERVER_PORT` / `SERVER_USER` / `SERVER_SSH_KEY` / `SERVER_DEPLOY_PATH`），严禁写入仓库。
+
+## 396 路与路线选择
+- 发车前选择 327 / 396 路，方向、站牌、车身路号、三语报站、导航与结算随路线切换。
+- `src/routes396.js`：396 去程 29 站、返程 28 站及英文站名，包含彩频路/玉树新村口、黄埔军校小学等方向差异。
+- 396 道路和里程为游戏示意，不显示 WGS84 坐标；327 保留原 OSM 数据。
+- 站序核对：2026-12-20，https://m.modiauto.com.cn/cx/bus_693.html 和 https://www.modiauto.com.cn/cx/bus_69938.html 。
