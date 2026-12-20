@@ -64,7 +64,21 @@ const extraEnglish = {
   "联和路口": "Lianhe Junction",
   "甘竹村口": "Ganzhu Village Entrance",
   "布岭路": "Buling Road",
-  "布岭路（新业路口）": "Buling Road, Xinye Junction"
+  "布岭路（新业路口）": "Buling Road, Xinye Junction",
+  "天鹅谷总站": "Swan Valley Terminal",
+  "天鹅中路（龙眼寨）": "Tiane Central Road, Longyanzhai",
+  "天鹅谷（鹅山经济社）": "Swan Valley, Eshan Community",
+  "八哥村": "Bage Village",
+  "黄麻路": "Huangma Road",
+  "黄麻村经济合作社": "Huangma Village Cooperative",
+  "长岭国家登山健身步道入口（坳背路口）": "Changling National Hiking Trail Entrance, Aobei Junction",
+  "沙挞路口": "Shata Junction",
+  "黄麻村口（黄麻社区居民委员会）": "Huangma Village Entrance, Community Committee",
+  "长平路口": "Changping Junction",
+  "广医三院黄埔院区西门": "GMU Third Hospital Huangpu Campus West Gate",
+  "广医三院黄埔院区南门": "GMU Third Hospital Huangpu Campus South Gate",
+  "黄埔区萝岗福利院": "Huangpu Luogang Welfare Home",
+  "萝岭路（永顺大道口）": "Luoling Road, Yongshun Avenue Junction"
 };
 export const LOCAL_ROUTES = [
   {
@@ -373,6 +387,55 @@ export const LOCAL_ROUTES = [
       "1": "https://www.modiauto.com.cn/cx/bus_30976.html",
       "2": "https://www.modiauto.com.cn/cx/bus_15459.html"
     }
+  },
+  {
+    "routeNo": "328",
+    "loop": true,
+    "directions": {
+      "1": {
+        "name": "环线",
+        "stations": [
+          "天鹅谷总站",
+          "天鹅中路（龙眼寨）",
+          "天鹅谷（鹅山经济社）",
+          "八哥村",
+          "黄麻路",
+          "黄麻村经济合作社",
+          "长岭国家登山健身步道入口（坳背路口）",
+          "沙挞路口",
+          "黄麻村口（黄麻社区居民委员会）",
+          "长龙村西",
+          "长龙村",
+          "长平路口",
+          "地铁长平站",
+          "广医三院黄埔院区西门",
+          "广医三院黄埔院区南门",
+          "黄埔区萝岗福利院",
+          "萝岭路（永顺大道口）",
+          "羌洞",
+          "长岭居小学（岭南林语）",
+          "长岭居小学（岭南林语）",
+          "羌洞",
+          "地铁长平站",
+          "长平路口",
+          "长龙村",
+          "长龙村西",
+          "黄麻村口（黄麻社区居民委员会）",
+          "沙挞路口",
+          "长岭国家登山健身步道入口（坳背路口）",
+          "黄麻村经济合作社",
+          "黄麻路",
+          "八哥村",
+          "天鹅谷（鹅山经济社）",
+          "天鹅中路（龙眼寨）",
+          "天鹅谷总站"
+        ]
+      }
+    },
+    "sources": {
+      "1": "https://www.modiauto.com.cn/cx/bus_39035.html"
+    },
+    "adjustmentSource": "https://jtj.gz.gov.cn/zwgg/ywgg/ggjt/gjxldzgg/content/post_10972091.html"
   }
 ].map(route => ({ ...route, stationEN: { ...ROUTE_396.stationEN, ...extraEnglish } }));
 
@@ -381,10 +444,14 @@ export function createLocalGeo(route, origin) {
   const ky = 6378137 * Math.PI / 180, kx = ky * Math.cos(origin[1] * Math.PI / 180);
   const seed = [...route.routeNo].reduce((sum, c) => sum + c.charCodeAt(0), 0);
   const routes = {};
-  for (const dir of [1, 2]) {
+  for (const dir of Object.keys(route.directions)) {
     const names = route.directions[dir].stations;
     const coordinates = names.map((_, i) => {
-      const t = dir === 1 ? i : names.length - 1 - i;
+      if (route.loop) {
+        const angle = i / (names.length - 1) * Math.PI * 2, radius = 1600;
+        return [origin[0] + Math.sin(angle) * radius / kx, origin[1] - (1 - Math.cos(angle)) * radius / ky];
+      }
+      const t = Number(dir) === 1 ? i : names.length - 1 - i;
       return [origin[0] + Math.sin(t * (.18 + seed % 5 * .025)) * (700 + seed % 7 * 100) / kx, origin[1] - t * (350 + seed % 4 * 35) / ky];
     });
     routes[dir] = { schematic: true, source: route.sources[dir], coordinates,

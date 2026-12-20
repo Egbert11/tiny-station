@@ -55,3 +55,9 @@ npm run build
 - 新增永和总站（万科里享家）⇄ 联和总站（惠联路）①，去程31站、返程34站，总计6条可选路线。
 - 去程含摇田河路中、新安路；返程含天鹿小区、联和路口、甘竹村口和布岭路等单向差异。来源：https://www.modiauto.com.cn/cx/bus_30976.html 、https://www.modiauto.com.cn/cx/bus_15459.html 。道路及里程为游戏示意。
 - 新增路号及站名的普通话录音随站点打包，沿用 iPad 声音修复。音频生成器保留已有片段编号，仅生成缺少的文件，避免新增线路重排缓存路径。
+
+## 328 路环线（2026-12-20）
+- 新增天鹅谷总站经长岭居小学返回天鹅谷的单行向环线，34个停靠序号；重复站名保留不同停靠点，不生成虚构反向线路。总计7条可选线路。
+- 以原30站环线站序叠加2026-08-26总站迁移及新增站点公告，新增天鹅中路（龙眼寨）、天鹅谷（鹅山经济社）双向停靠；游戏站序及里程仅供演示。
+- 来源：https://www.modiauto.com.cn/cx/bus_39035.html 、https://jtj.gz.gov.cn/zwgg/ywgg/ggjt/gjxldzgg/content/post_10972091.html 、https://chelaile.net.cn/routes/guangzhou/328 。
+- `createLocalGeo` 和菜单支持单行向 `loop` 配置，切入环线时重置此前的返程选择；所有新增站名附带离线普通话录音。

@@ -1394,17 +1394,23 @@ function selectRoute() {
   CONFIG.route.seed = [...CONFIG.routeNo].reduce((seed, c) => seed * 31 + c.charCodeAt(0), 0);
   ROUTE_GEO = GEODATA[CONFIG.routeNo];
   $('menuRouteNo').textContent = CONFIG.routeNo;
+  if (!CONFIG.directions[G.dirSel]) G.dirSel = '1';
   document.querySelectorAll('#dirOpts .opt').forEach(o => {
-    const d = CONFIG.directions[o.dataset.v], stations = d.stations;
+    const d = CONFIG.directions[o.dataset.v];
+    o.hidden = !d;
+    o.style.display = d ? '' : 'none';
+    o.classList.toggle('sel', o.dataset.v === G.dirSel);
+    if (!d) return;
+    const stations = d.stations;
     o.querySelector('h3').textContent = `${d.name} ▶ ${stations.at(-1)}`;
     o.querySelector('p').textContent = `${stations[0]} 发车，共 ${stations.length} 站`;
   });
-  $('routeNote').textContent = CONFIG.routeNo !== '327' ? `${CONFIG.routeNo} 路：公开站序参考，去程 ${CONFIG.directions[1].stations.length} 站 / 返程 ${CONFIG.directions[2].stations.length} 站。道路、里程与停靠位为游戏示意，不能据此乘车。` : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
+  $('routeNote').textContent = CONFIG.routeNo !== '327' ? `${CONFIG.routeNo} 路：公开站序参考，${Object.values(CONFIG.directions).map(d => d.name + ' ' + d.stations.length + ' 站').join(' / ')}。道路、里程与停靠位为游戏示意，不能据此乘车。` : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
 }
 for (const route of LOCAL_ROUTES) {
   const option = document.createElement('option');
   option.value = route.routeNo;
-  option.textContent = `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
+  option.textContent = route.loop ? `${route.routeNo} 路 · 天鹅谷 ↻ 长岭居小学 · 环线` : `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
   $('routeSelect').appendChild(option);
 }
 $('routeSelect').onchange = selectRoute;
