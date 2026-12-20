@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LOCAL_ROUTES, createLocalGeo } from './localRoutes.js';
 
 describe('Changlingju local routes', () => {
-  it.each([['333', 25, 28], ['327A', 31, 31], ['446', 25, 26]])('supplies complete %s directions', (no, out, back) => {
+  it.each([['333', 25, 28], ['327A', 31, 31], ['446', 25, 26], ['夜60', 31, 34]])('supplies complete %s directions', (no, out, back) => {
     const route = LOCAL_ROUTES.find(r => r.routeNo === no);
     expect(route.directions[1].stations).toHaveLength(out);
     expect(route.directions[2].stations).toHaveLength(back);
@@ -19,6 +19,18 @@ describe('Changlingju local routes', () => {
         if (i) expect((data.coordinates[i][1] - data.coordinates[i - 1][1]) * (dir === 1 ? -1 : 1)).toBeGreaterThan(0);
       });
     }
+  });
+  it('preserves night 60 direction-specific stops', () => {
+    const route = LOCAL_ROUTES.find(r => r.routeNo === '夜60');
+    const a = route.directions[1].stations, b = route.directions[2].stations;
+    expect(a[0]).toBe(b.at(-1));
+    expect(a.at(-1)).toBe(b[0]);
+    expect(a).toContain('摇田河路中');
+    expect(b).not.toContain('摇田河路中');
+    expect(b).toContain('天鹿小区');
+    expect(a).not.toContain('天鹿小区');
+    expect(b).toContain('布岭路（新业路口）');
+    expect(a).not.toContain('布岭路（新业路口）');
   });
   it('keeps repeated Huasha stops and direction-specific stops distinct', () => {
     const r = LOCAL_ROUTES.find(r => r.routeNo === '333');

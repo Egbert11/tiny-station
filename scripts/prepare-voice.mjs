@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { ROUTE_396 } from '../src/routes396.js';
 import { LOCAL_ROUTES } from '../src/localRoutes.js';
 const source = readFileSync(new URL('../src/bus327.js', import.meta.url), 'utf8');
@@ -7,4 +7,8 @@ const phrases = ['欢迎乘坐广州公交','路本车开往','下一站','请�
 const routes = [config, ROUTE_396, ...LOCAL_ROUTES];
 const texts = [...new Set([...phrases, ...routes.map(r => r.routeNo), ...routes.flatMap(r => Object.values(r.directions).flatMap(d => d.stations))])];
 mkdirSync(new URL('../public/voice/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../public/voice/manifest.json', import.meta.url), JSON.stringify(Object.fromEntries(texts.map((text, i) => [text, `/voice/${i}.wav`])), null, 2));
+const manifestUrl = new URL('../public/voice/manifest.json', import.meta.url);
+const manifest = existsSync(manifestUrl) ? JSON.parse(readFileSync(manifestUrl, 'utf8')) : {};
+let nextId = Math.max(-1, ...Object.values(manifest).map(url => Number(url.match(/(\d+)\.wav$/)[1]))) + 1;
+for (const text of texts) if (!manifest[text]) manifest[text] = `/voice/${nextId++}.wav`;
+writeFileSync(manifestUrl, JSON.stringify(manifest, null, 2));

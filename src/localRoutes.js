@@ -50,7 +50,21 @@ const extraEnglish = {
   "新新大道中": "Xinxin Avenue Central",
   "永和总站（崇和花园）": "Yonghe Chonghe Garden Terminal",
   "永和（崇和花园）总站": "Yonghe Chonghe Garden Terminal",
-  "永顺大道（新安路口）": "Yongshun Avenue, Xinan Junction"
+  "永顺大道（新安路口）": "Yongshun Avenue, Xinan Junction",
+  "永和总站（万科里享家）": "Yonghe Vanke Lixiangjia Terminal",
+  "摇田河路中": "Yaotianhe Road Central",
+  "新安路（摇田河大街口）": "Xinan Road, Yaotianhe Street Junction",
+  "甘竹村": "Ganzhu Village",
+  "来安四街": "Laian Fourth Street",
+  "禾丰路（永和大道口）": "Hefeng Road, Yonghe Avenue Junction",
+  "新丰路中（禾丰新村）": "Xinfeng Road Central, Hefeng New Village",
+  "新丰路（布岭村）": "Xinfeng Road, Buling Village",
+  "联和总站（惠联路）①": "Lianhe Huilian Road Terminal, Stop 1",
+  "天鹿小区": "Tianlu Community",
+  "联和路口": "Lianhe Junction",
+  "甘竹村口": "Ganzhu Village Entrance",
+  "布岭路": "Buling Road",
+  "布岭路（新业路口）": "Buling Road, Xinye Junction"
 };
 export const LOCAL_ROUTES = [
   {
@@ -274,6 +288,90 @@ export const LOCAL_ROUTES = [
     "sources": {
       "1": "https://www.modiauto.com.cn/cx/bus_11753.html",
       "2": "https://www.modiauto.com.cn/cx/bus_65039.html"
+    }
+  },
+  {
+    "routeNo": "夜60",
+    "directions": {
+      "1": {
+        "name": "去程",
+        "stations": [
+          "永和总站（万科里享家）",
+          "摇田河路中",
+          "新安路（摇田河大街口）",
+          "甘竹村",
+          "来安四街",
+          "禾丰路（永和大道口）",
+          "新丰路中（禾丰新村）",
+          "新丰路（布岭村）",
+          "新丰路口②",
+          "江东村",
+          "贤江",
+          "贤江公园",
+          "贤江西",
+          "长岭路（山景城）",
+          "岭头东",
+          "市干部健康管理中心",
+          "岭头",
+          "岭头新村",
+          "长岭居小学（岭南林语）",
+          "羌洞",
+          "地铁长平站",
+          "长龙村",
+          "长龙村西",
+          "广汕路（黄麻村口）",
+          "班岭村口",
+          "班岭村",
+          "黄埔军校小学",
+          "广汕路（科景路口）",
+          "长安",
+          "地铁黄陂站（一一七中学）",
+          "联和总站（惠联路）①"
+        ]
+      },
+      "2": {
+        "name": "返程",
+        "stations": [
+          "联和总站（惠联路）①",
+          "天鹿小区",
+          "联和路口",
+          "华沙村",
+          "地铁黄陂站（一一七中学）",
+          "长安",
+          "广汕路（科景路口）",
+          "班岭村",
+          "班岭村口",
+          "广汕路（黄麻村口）",
+          "长龙村西",
+          "长龙村",
+          "地铁长平站",
+          "羌洞",
+          "长岭居小学（岭南林语）",
+          "岭头新村",
+          "岭头",
+          "市干部健康管理中心",
+          "岭头东",
+          "长岭路（山景城）",
+          "贤江西",
+          "贤江公园",
+          "贤江",
+          "江东村",
+          "新丰路口②",
+          "新丰路（布岭村）",
+          "新丰路中（禾丰新村）",
+          "禾丰路（永和大道口）",
+          "来安四街",
+          "甘竹村",
+          "甘竹村口",
+          "布岭路",
+          "布岭路（新业路口）",
+          "永和总站（万科里享家）"
+        ]
+      }
+    },
+    "sources": {
+      "1": "https://www.modiauto.com.cn/cx/bus_30976.html",
+      "2": "https://www.modiauto.com.cn/cx/bus_15459.html"
     }
   }
 ].map(route => ({ ...route, stationEN: { ...ROUTE_396.stationEN, ...extraEnglish } }));

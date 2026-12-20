@@ -46,3 +46,8 @@
 - `src/recordedVoice.ts` 优先播放 `public/voice/` 内置普通话片段，不依赖设备 TTS 或外部语音服务；失败时回退原浏览器语音。粤语及英文字幕保留。片段随 PWA 预缓存。
 - Windows 重新生成录音：`powershell -ExecutionPolicy Bypass -File scripts/generate-voice.ps1`，需要 Microsoft Huihui Desktop 和 System.Speech；生成后的 WAV 已提交，部署无需 Windows。
 - Safari 静音模式参考：https://bugs.webkit.org/show_bug.cgi?id=237322 。
+
+## 夜60 路（2026-12-20）
+- 新增永和总站（万科里享家）⇄ 联和总站（惠联路）①，去程31站、返程34站，总计6条可选路线。
+- 去程含摇田河路中、新安路；返程含天鹿小区、联和路口、甘竹村口和布岭路等单向差异。来源：https://www.modiauto.com.cn/cx/bus_30976.html 、https://www.modiauto.com.cn/cx/bus_15459.html 。道路及里程为游戏示意。
+- 新增路号及站名的普通话录音随站点打包，沿用 iPad 声音修复。音频生成器保留已有片段编号，仅生成缺少的文件，避免新增线路重排缓存路径。

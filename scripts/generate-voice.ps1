@@ -10,6 +10,7 @@ try {
   $manifest = Get-Content -Raw -Encoding utf8 (Join-Path $repo 'public/voice/manifest.json') | ConvertFrom-Json
   foreach ($entry in $manifest.PSObject.Properties) {
     $target = Join-Path $repo ('public' + $entry.Value)
+    if (Test-Path -LiteralPath $target) { continue }
     $synth.SetOutputToWaveFile($target, $format)
     $synth.Speak($entry.Name)
     $synth.SetOutputToNull()
