@@ -196,6 +196,40 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
   #sub{max-width:96vw}
 }
 @media(max-width:380px){#sub .yue,#sub .en{display:none}}
+
+#journey{display:none}
+@media(min-width:760px) and (min-height:560px){
+ #journey{display:block;position:absolute;top:max(74px,env(safe-area-inset-top,0px) + 70px);left:50%;transform:translateX(-50%);width:min(38vw,384px,100vw - 500px);padding:10px 15px;background:#081e31e8;border:1px solid #a5ffed45;border-radius:15px;color:white;pointer-events:none}
+ #journey header,#journey footer{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+ #journey footer{font-size:11px;color:#c6dbe6}
+ #journey span,#journey strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #remaining{flex:none;color:#72ffdf;font-variant-numeric:tabular-nums}
+ #journeyTrack{position:relative;margin:13px 4px;height:3px;background:#526979}
+ #journeyTrack i,#journeyTrack b{position:absolute;top:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:#eafaff;border-radius:50%}
+ #journeyTrack .passed,#journeyFill{background:#4bd7bd}
+ #journeyTrack .target{background:#ffdb65;box-shadow:0 0 0 2px #ffdb6555}
+ #journeyFill{height:100%}
+ #journeyTrack b{width:12px;height:12px;background:#0d4049;border:3px solid #78ffe1;box-shadow:0 0 9px #43fada}
+ #prog .bar{display:none}
+}
+#cityPicker{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:#0b202a;color:white;overflow:hidden}
+#cityPicker canvas{display:block;touch-action:none}
+#cityPicker button,#travelMode button,#pickBus{background:#173846;border:1px solid #6fc9c85c;border-radius:12px;padding:11px 15px;color:white;font:bold 15px sans-serif;cursor:pointer;touch-action:manipulation}
+#pickBus{width:100%;margin:8px 0;background:#155e65}
+#cityPicker header,#cityPicker aside,#cityPicker .networkZoom,#cityPicker small{position:absolute}
+#cityPicker header{top:12px;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between}
+#cityPicker strong{font-size:19px;text-shadow:0 2px 5px #061d2c}
+#cityPicker .networkZoom{right:12px;top:30%;display:grid;gap:6px}
+#cityPicker aside{bottom:20px;left:50%;transform:translateX(-50%);text-align:center;background:#0b202af5;border:1px solid #426474;border-radius:18px;padding:10px;width:min(96vw,720px)}
+#cityPicker .routeChoices{display:flex;justify-content:center;gap:5px}
+#cityPicker .chosen{border-color:currentColor;background:#285166}
+#cityPicker .selectedTrip{font-size:14px;margin:8px 0}
+#cityPicker #driveTrip{background:#72efd0;color:#0a2f3a;margin-left:10px}
+#cityPicker small{bottom:3px;left:10px;color:#c0d8da;font-size:10px}
+#travelMode{pointer-events:auto;position:absolute;left:10px;top:34%;display:flex;gap:4px;z-index:17}
+#travelMode button{font-size:13px;padding:10px;background:#082431e8}
+@media(max-width:680px){#cityPicker .routeChoices button{font-size:12px;padding:9px 4px;flex:1}#travelMode{left:4px;top:44%}#travelMode button{padding:7px}}
+@media(max-height:500px){#cityPicker aside{bottom:15px;padding:4px}#cityPicker button{padding:5px 9px}#cityPicker .selectedTrip{margin:2px;font-size:11px}#travelMode{top:47%}}
 </style>
 </head>
 <body>
@@ -207,7 +241,8 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
   <h1><b id="menuRouteNo">327</b>广州公交模拟驾驶</h1>
   <div class="sub">黄埔区 · 327 / 327A / 328 / 333 / 396 / 446 / 夜60 · 纯电动公交车 · 三语报站 · 平板双手畅玩</div>
   <div class="lbl">① 选择公交线路</div>
-  <select id="routeSelect" aria-label="选择公交线路" style="width:100%;padding:12px;font-size:16px;border-radius:8px;background:#123c30;color:#fff">
+  <button type="button" id="pickBus">⌖　城市地图 · 选车驾驶</button>
+  <select id="routeSelect"  aria-label="选择公交线路" style="width:100%;padding:12px;font-size:16px;border-radius:8px;background:#123c30;color:#fff">
     <option value="327">327 路 · 萝岗香雪 ⇄ 长岭路（贤江西）</option>
     <option value="396">396 路 · 永和贤江 ⇄ 科学城彩频路</option>
   </select>
@@ -234,6 +269,8 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 </div></div>
 
 <div id="hud">
+  <div id="travelMode"><button id="changeBus">地图换车</button><button id="assist">自由驾驶</button></div>
+  <small id="osmCredit" hidden style="position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font:10px sans-serif;color:white;background:#071523b0;white-space:nowrap">© OpenStreetMap contributors · ODbL · 含推算建筑</small>
   <div id="top" class="panel">
     <div id="routeNo" class="v">327</div>
     <div><div class="k" id="dirLbl">开往</div><div class="v" id="terminus">-</div></div>
@@ -244,7 +281,12 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
     <span id="soundStatus" role="status" style="font-size:12px"></span><button type="button" id="soundRetry" class="mute-btn">🔊 试听 / 恢复声音</button>
     <button type="button" id="muteBtn" class="mute-btn select-none" aria-label="语音报站开关" aria-pressed="false" title="切换语音报站静音">🔊 报站</button>
   </div>
-  <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><ul id="stList"></ul></div>
+  <section id="journey" aria-label="公交行程">
+    <header><strong id="journeyStop"></strong><b id="remaining"></b></header>
+    <div id="journeyTrack"><div id="journeyFill"></div><div id="milestones"></div><b id="journeyBus"></b></div>
+    <footer><span id="journeyStart"></span><span id="journeyEnd"></span></footer>
+  </section>
+  <div id="prog" class="panel"><div class="t" id="progT">站点进度</div><div class="bar"><i id="progBar"></i></div><div style="overflow:hidden"><ul id="stList"></ul></div></div>
   <details id="navmap" class="panel"><summary>327 导航地图 · 可折叠</summary><div style="margin-top:5px"><button id="mapMode" type="button">全线</button> <button id="mapMinus" type="button" aria-label="缩小地图">−</button> <button id="mapPlus" type="button" aria-label="放大地图">＋</button> <button id="mapExpand" type="button">展开大图</button></div><canvas id="routeMap" aria-label="WGS84线路与车辆实时位置"></canvas><div id="navInfo"></div><div id="navTip">点击/悬停站点编号查看全名与定位质量</div><div id="mapLegend" class="mapLegend">青：OSM relation · 橙虚线：推定道路 · 灰虚线：游戏端点延伸<br>橙色空心圈：示意停靠位 · 绿：已驶轨迹 · 黄：下一站<br>真实道路参考 / 非实景测绘<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a> · <a id="mapSource" target="_blank" rel="noopener">OSM来源</a></div></details>
   <div id="toasts"></div>
   <div id="sub" class="panel"><div class="yue" id="subYue"></div><div id="subCn"></div><div class="en" id="subEn"></div></div>

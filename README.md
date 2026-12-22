@@ -65,3 +65,5 @@ npm run build
 ## 手机 HUD 布局（2026-12-20）
 - 仪表盘使用明确高度与底部间距，字幕位置由仪表盘尺寸计算。小屏按钮自适应宽度，顶部信息和声音按钮分行；极窄屏/矮屏优先显示普通话字幕，保留完整语音。
 - `scripts/check-hud-layout.cjs` 使用 Playwright 检查10种横竖屏尺寸下仪表盘、字幕、按钮、顶部信息的矩形重叠及裁切。需要安装 Playwright；可用 `NODE_PATH` 指向其 node_modules，用 `BROWSER_EXECUTABLE` 指定本机浏览器，再运行 `node scripts/check-hud-layout.cjs`。
+
+[327 路离线城市场景、数据许可与复现说明](CITY327.md)

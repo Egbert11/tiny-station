@@ -1,11 +1,16 @@
+import { networkMap } from './networkMap.js';
+import services from './services.json';
+import { avenueSpecies, plant } from './avenue.js';
+import { buildCity, intersections, roadsNear } from './city327.js';
+let updateCity;
 import { requestPlaybackSession } from './audioSession.ts';
 import { createRecordedVoice } from './recordedVoice.ts';
 import * as THREE from 'three';
 import { createBusAnnouncer } from './announcer.ts';
 import { bindDrivingControls } from './controls.ts';
 import { applySoftCorridor, evadeBusObstacle } from './freeDrive.ts';
-import { ROUTE_396, create396Geo } from './routes396.js';
-import { LOCAL_ROUTES, createLocalGeo } from './localRoutes.js';
+import { ROUTE_396 } from './routes396.js';
+import { LOCAL_ROUTES } from './localRoutes.js';
 
 /* =====================================================================
  *  CONFIG —— 站点、物理、评分、交通、天气全部集中于此
@@ -61,9 +66,10 @@ let ROUTE_GEO = {"origin":[113.5180729,23.1818795],"routes":{"1":{"coordinates":
 
 const ROUTE_327 = { routeNo: CONFIG.routeNo, directions: CONFIG.directions, stationEN: CONFIG.stationEN };
 const GEO_327 = ROUTE_GEO;
-const GEO_396 = create396Geo(GEO_327.origin);
+
 const ROUTES = Object.fromEntries([ROUTE_327, ROUTE_396, ...LOCAL_ROUTES].map(route => [route.routeNo, route]));
-const GEODATA = { '327': GEO_327, '396': GEO_396, ...Object.fromEntries(LOCAL_ROUTES.map(route => [route.routeNo, createLocalGeo(route, GEO_327.origin)])) };
+const GEODATA = { '327': GEO_327 };
+for (const [id,routes] of Object.entries(services)) GEODATA[id]={origin:GEO_327.origin,routes};
 
 /* ===================== 工具函数 ===================== */
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -131,8 +137,20 @@ const TEX = {};
 TEX.road = canvasTex(512, 1024, (g, w, h) => {
   g.fillStyle = '#3b3c3f'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 9000; i++) { const v = 40 + Math.random() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  for (let x=0;x<w;x+=2) {
+    g.fillStyle='rgba(152,161,170,'+(.03+.055*Math.sin(x*2.47))+')';
+    g.fillRect(x,0,2,h);
+  }
+  const edge=g.createLinearGradient(0,0,w,0);
+  edge.addColorStop(0,'#111822aa');edge.addColorStop(.085,'#26304400');
+  edge.addColorStop(.92,'#26304400');edge.addColorStop(1,'#111822aa');
+  g.fillStyle=edge;g.fillRect(0,0,w,h);
   const px = o => (o + 7.5) / 15 * w;
-  g.fillStyle = 'rgba(30,30,30,.25)'; g.fillRect(px(4.2), 0, px(6.6) - px(4.2), h); g.fillRect(px(-6.6), 0, px(-4.2) - px(-6.6), h);
+  for (const lane of [-5.4,-1.8,1.8,5.4]) for (const wheel of [-.9,.9]) {
+    const x=px(lane+wheel), shade=g.createLinearGradient(x-14,0,x+14,0);
+    shade.addColorStop(0,'#11192600'); shade.addColorStop(.5,'#11192648'); shade.addColorStop(1,'#11192600');
+    g.fillStyle=shade; g.fillRect(x-14,0,28,h);
+  }
   g.fillStyle = '#ececec'; g.fillRect(px(-7.2) - 4, 0, 8, h); g.fillRect(px(7.2) - 4, 0, 8, h);
   for (let y = 0; y < h; y += 512) { g.fillRect(px(3.5) - 4, y, 8, 256); g.fillRect(px(-3.5) - 4, y, 8, 256); }
   g.fillStyle = '#f2c230'; g.fillRect(px(0.18) - 4, 0, 8, h);
@@ -236,19 +254,22 @@ function buildRoute(dir) {
   let previous=20;
   CONFIG.directions[dir].stations.forEach((name,i)=>{
     const m=data.stations[i],p=toMeters(m.p);let bestS=previous,bd=Infinity;
+    if (m.vertex!==undefined) {
+      const k=tags.indexOf(m.vertex);
+      bestS=k<0 ? len-60 : cum[k];
+    } else
     // Ordered projection, never nearest-index zip. The raw station coordinate remains available in metadata.
     for(let k=Math.ceil(previous/STEP);k<n-30;k++){const dd=(SX[k]-p.x)**2+(SZ[k]-p.z)**2;if(dd<bd){bd=dd;bestS=k*STEP;}}
     const s=clamp(bestS,previous,len-40);previous=s+10;
     R.stations.push({name,en:CONFIG.stationEN[name]||name,zone:zoneOf(name),s,i,waiting:[],preAnn:false,state:'',meta:m});
   });
-  // Significant changes of heading, not random intersections. Signals are game demonstrations.
-  for(let i=10;i<n-10;i++){
-    const ha=Math.atan2(TX[i-8],TZ[i-8]),hb=Math.atan2(TX[i+8],TZ[i+8]),turn=angleDiff(hb,ha);
-    if(Math.abs(turn)<.48)continue;
-    const s=i*STEP;if(R.inters.length&&s-R.inters.at(-1).s<55)continue;
-    let peak=i,mag=Math.abs(turn);for(let k=i;k<Math.min(i+18,n-9);k++){const q=Math.abs(angleDiff(Math.atan2(TX[k+8],TZ[k+8]),Math.atan2(TX[k-8],TZ[k-8])));if(q>mag){peak=k;mag=q;}}
-    const e=data.edges[edgeIndex[peak]];
-    R.inters.push({s:peak*STEP,stopS:peak*STEP-18,phase:0,state:'G',turn:angleDiff(Math.atan2(TX[peak+8],TZ[peak+8]),Math.atan2(TX[peak-8],TZ[peak-8])),road:(e?e[2]:'终点游戏停靠区')+' · 演示信号'});i=peak+12;
+  {
+    for (const {s,signal,name} of intersections(R,STEP)) {
+      if (s - (R.inters.at(-1)?.s ?? -100) < 46) continue;
+      R.inters.push({s,stopS:s-18,phase:0,state:'G',turn:angleDiff(posAt(s+14).h,posAt(s-14).h),
+        road:name,signal});
+    }
+    return;
   }
 }
 function posAt(s, off = 0) {
@@ -277,13 +298,6 @@ function bayDepthAt(s) {
 }
 const nearInter = (s, r) => R.inters.some(I => Math.abs(I.s - s) < r);
 const nearStation = (s, a = -40, b = 26) => R.stations.some(st => s - st.s > a && s - st.s < b);
-function zoneAtS(s) {
-  const st = R.stations;
-  if (s <= st[0].s) return st[0].zone;
-  for (let i = 0; i < st.length - 1; i++) if (s < st[i + 1].s) return (s - st[i].s < (st[i + 1].s - st[i].s) / 2) ? st[i].zone : st[i + 1].zone;
-  return st[st.length - 1].zone;
-}
-
 /* ---------- 带状网格（路面、港湾、绿化带、人行道） ---------- */
 function ribbon(s0, s1, offA, offB, y, mat, vScale = 24, uv = 'road') {
   const n = Math.max(2, Math.ceil((s1 - s0) / STEP) + 1);
@@ -322,6 +336,7 @@ const INST = {};
 const inst = (k, x, y, z, ry, sx, sy, sz, col) => (INST[k] ||= []).push([x, y, z, ry, sx, sy, sz, col]);
 function upGeo(g) { g.translate(0, 0.5, 0); return g; }
 const INSTDEF = {
+  hedge: { geo:upGeo(new THREE.BoxGeometry(1,1,1)),mat:new THREE.MeshLambertMaterial({color:0x48673b}) },
   trunk: { geo: upGeo(new THREE.CylinderGeometry(0.1, 0.16, 1, 6)), mat: new THREE.MeshStandardMaterial({ color: 0x5a4030 }) },
   crown: { geo: new THREE.IcosahedronGeometry(1, 1), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: .9 }) },
   pine: { geo: upGeo(new THREE.ConeGeometry(1, 1, 7)), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }) },
@@ -336,101 +351,62 @@ const INSTDEF = {
   shop: { geo: new THREE.BoxGeometry(1, 1, 1), mat: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x222222 }), noShadow: true },
   rail: { geo: new THREE.BoxGeometry(1, 1, 1), mat: MAT.concrete }
 };
-function buildInstances() {
+function buildInstances(items) {
+  const result=[];
+  const source=items?{}:INST;
+  for(const [key,...item] of items || []) (source[key] ||= []).push(item);
   const d = new THREE.Object3D(), col = new THREE.Color();
-  for (const k in INST) {
-    const arr = INST[k], def = INSTDEF[k];
-    const m = new THREE.InstancedMesh(def.geo, def.mat, arr.length);
-    arr.forEach((a, i) => {
-      d.position.set(a[0], a[1], a[2]); d.rotation.set(0, a[3], 0); d.scale.set(a[4], a[5], a[6]); d.updateMatrix(); m.setMatrixAt(i, d.matrix);
-      if (a[7] !== undefined) m.setColorAt(i, col.set(a[7]));
-    });
-    m.castShadow = !def.noShadow; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m);
-  }
-}
-function tree(s, off, kind) {
-  const p = posAt(s, off);
-  if (kind === 'pine') { const h = rr(6, 11); inst('trunk', p.x, 0, p.z, 0, 1, 1.5, 1); inst('pine', p.x, 1.2, p.z, 0, h * .3, h, h * .3, pick([0x2f5a2c, 0x3a6b33, 0x2a4f2a])); return; }
-  const h = kind === 'plum' ? rr(2.2, 3.5) : rr(4, 7.5), r = kind === 'plum' ? rr(1.4, 2.0) : kind === 'banyan' ? rr(3.2, 4.6) : rr(2.2, 3.4);
-  inst('trunk', p.x, 0, p.z, 0, kind === 'banyan' ? 2.2 : 1, h, kind === 'banyan' ? 2.2 : 1);
-  const c = kind === 'plum' ? pick([0xffc0d4, 0xff9fbf, 0xfff0f4, 0xf7a8c4]) : pick([0x3f7a34, 0x4b8a3a, 0x356b2e, 0x5a8f3a]);
-  inst('crown', p.x, h + r * .5, p.z, rnd() * 6, r, r * .8, r, c);
-}
-function building(type, s, off, w, h, d, col) { const p = posAt(s, off); inst(type, p.x, 0, p.z, p.h, w, h, d, col); return p; }
-
-/* ---------- 地标 ---------- */
-function landmarkGroup(st, off, side = 1) { const g = new THREE.Group(); place(g, st.s + rr(-5, 18), off * side, 0, side > 0 ? 0 : Math.PI); return g; }
-function gate(text, sub, s, side, off = 18, color = 0x8b1a1a) {
-  const g = new THREE.Group();
-  const pm = new THREE.MeshStandardMaterial({ color });
-  box(0.8, 6, 0.8, pm, 0, 3, -5, g); box(0.8, 6, 0.8, pm, 0, 3, 5, g);
-  box(1.2, 0.5, 12.5, new THREE.MeshStandardMaterial({ color: 0x2b2b2b }), 0, 6.3, 0, g);
-  const sg = signBox(text, 8, 1.4, { bg: '#7a1010', fg: '#ffd98a', sub, border: '#d4a64a', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(0, 5.2, 0); g.add(sg);
-  place(g, s, off * side, 0, side > 0 ? 0 : Math.PI);
-}
-function buildLandmark(st, idx, total) {
-  const z = st.zone, out = nameOuter(st.name), inn = nameInner(st.name);
-  const part = kw => [out, inn].find(p => kw.some(k => p.includes(k))) || out;
-  if (idx === 0 || idx === total - 1) { // 总站
-    const g = landmarkGroup(st, 22, 1);
-    box(10, 0.3, 24, MAT.white, 0, 4.2, 0, g);
-    for (const zz of [-10, 0, 10]) box(0.3, 4.2, 0.3, MAT.metal, -3, 2.1, zz, g);
-    const sg = signBox(out + '公交总站', 9, 1.4, { bg: '#0d6b3c', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(5.1, 5, 0); g.add(sg);
-  }
-  if (z === 'plum') {
-    if (st.name.includes('梅花')) gate('梅花世界', '萝岗香雪 · 赏梅胜地', st.s + 30, 1, 20, 0x6b4a2a);
-    if (st.name.includes('香雪公园')) gate('香雪公园', 'XIANGXUE PARK', st.s + 25, -1, 18, 0x6b4a2a);
-  } else if (z === 'library') {
-    const g = landmarkGroup(st, 42, 1);
-    box(22, 20, 44, MAT.glass, -2, 10, 0, g);
-    box(24, 1.2, 46, MAT.white, -2, 20.6, 0, g);
-    box(26, 0.4, 50, MAT.concrete, -2, 0.2, 0, g);
-    const sg = signBox('黄埔区图书馆', 16, 2.4, { bg: '#ffffff', fg: '#1d3b5e', sub: 'HUANGPU DISTRICT LIBRARY', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(9.2, 16, 0); g.add(sg);
-  } else if (z === 'metro') {
-    const g = landmarkGroup(st, 18, 1);
-    box(4, 0.2, 7, MAT.glass, 0, 3, 0, g); box(4, 2.8, 0.15, MAT.glass, 0, 1.5, -3.4, g); box(0.15, 2.8, 7, MAT.glass, -1.9, 1.5, 0, g);
-    const pil = signBox('地铁 M', 1.2, 1.2, { bg: '#c8102e', fg: '#fff', glow: true }); pil.position.set(2.5, 4, 4.5); pil.rotation.y = Math.PI / 2; g.add(pil);
-    box(0.2, 3.4, 0.2, MAT.metal, 2.5, 1.7, 4.5, g);
-    const sg = signBox('香雪站', 6, 1.1, { bg: '#c8102e', sub: 'Xiangxue Station · 6号线', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(2.1, 3.7, 0); g.add(sg);
-    const g2 = landmarkGroup(st, 18, -1); box(4, 0.2, 7, MAT.glass, 0, 3, 0, g2);
-    const p2 = signBox('地铁 M', 1.2, 1.2, { bg: '#c8102e', glow: true }); p2.rotation.y = Math.PI / 2; p2.position.set(2.2, 3.6, 0); g2.add(p2);
-    const mall = landmarkGroup(st, 48, 1); box(30, 26, 60, MAT.bld.com, 0, 13, 0, mall);
-    const ms = signBox('香雪商业广场', 14, 2.6, { bg: '#1b1b1b', fg: '#ffcc33', glow: true }); ms.rotation.y = Math.PI / 2; ms.position.set(15.1, 20, 0); mall.add(ms);
-  } else if (z === 'school') {
-    const g = landmarkGroup(st, 40, 1);
-    const ym = new THREE.MeshStandardMaterial({ color: 0xf3d9a4 });
-    box(14, 16, 50, ym, -6, 8, 0, g); box(15, 0.6, 51, MAT.white, -6, 16.2, 0, g);
-    const track = new THREE.Mesh(new THREE.PlaneGeometry(20, 40), new THREE.MeshStandardMaterial({ color: 0xb5452f })); track.rotation.x = -Math.PI / 2; track.position.set(-6, 0.05, 50); g.add(track);
-    const fld = new THREE.Mesh(new THREE.PlaneGeometry(14, 32), new THREE.MeshStandardMaterial({ color: 0x3d8b3d })); fld.rotation.x = -Math.PI / 2; fld.position.set(-6, 0.07, 50); g.add(fld);
-    const sg = signBox(part(['学']), 12, 1.6, { bg: '#ffffff', fg: '#b01818', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(1.1, 13, 0); g.add(sg);
-    gate(part(['学']), '学校路段 · 减速慢行', st.s - 20, 1, 16, 0x9a9a9a);
-    if (inn && !inn.includes('学')) gate(inn, '住宅小区', st.s + 60, -1, 18, 0x5a6b7a);
-  } else if (z === 'hospital') {
-    const g = landmarkGroup(st, 40, 1);
-    box(18, 24, 40, MAT.bld.res, -4, 12, 0, g);
-    const cross = new THREE.MeshStandardMaterial({ color: 0xd01c1c, emissive: 0xd01c1c, emissiveIntensity: .5 });
-    box(0.4, 3, 1, cross, 5.2, 20, 0, g); box(0.4, 1, 3, cross, 5.2, 20, 0, g);
-    const sg = signBox(part(['医', '健康', '福利']), 14, 1.8, { bg: '#ffffff', fg: '#0b5d8e', glow: true }); sg.rotation.y = Math.PI / 2; sg.position.set(5.2, 16, 0); g.add(sg);
-  } else if (z === 'bridge') {
-    for (const sd of [-1, 1]) {
-      const w = new THREE.Mesh(new THREE.BoxGeometry(400, 0.05, 30), MAT.water); place(w, st.s + 60, sd * 214, 0.03, 0);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.4, 34), MAT.concrete); place(deck, st.s + 60, sd * 10.8, 0.2, 0);
-      const rl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.1, 34), MAT.concrete); place(rl, st.s + 60, sd * 13.9, 0.55, 0);
+  for (const k in source) {
+    const def = INSTDEF[k];
+    const groups = new Map();
+    for (const item of source[k]) {
+      const key=updateCity ? Math.floor(item[0]/240)+','+Math.floor(item[2]/240) : 'all';
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(item);
     }
-    const sg = signBox('元贝桥', 3, 0.8, { bg: '#1d4e89', glow: true }); place(sg, st.s + 42, 14.2, 1.6, Math.PI);
-  } else if (z === 'residential') {
-    const t = inn || out; gate(t, '住宅小区', st.s + 35, 1, 22, 0x4a5a6a);
-  } else if (z === 'village') {
-    gate(out.includes('村') ? out : out + '村', '岭南村落', st.s + 30, pick([1, -1]), 20, 0x6e3b1e);
+    for (const arr of groups.values()) {
+      const m = new THREE.InstancedMesh(def.geo, def.mat, arr.length);
+      arr.forEach((a, i) => {
+        d.position.set(a[0], a[1], a[2]); d.rotation.set(0, a[3], 0); d.scale.set(a[4], a[5], a[6]); d.updateMatrix(); m.setMatrixAt(i, d.matrix);
+        if (a[7] !== undefined) m.setColorAt(i, col.set(a[7]));
+      });
+      if (def.depth) m.customDepthMaterial = def.depth;
+      m.castShadow = !def.noShadow; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m);
+      result.push(m);
+      if (!items && updateCity) updateCity.track(m, k==='hedge' ? 220 : 650);
+    }
   }
+  return result;
 }
-
 /* ---------- 世界构建 ---------- */
+// Locate fixtures on a world grid. The same street on two services must not
+// shift every lamp and tree when the bus's distance from its terminus changes.
+function streetSites(spacing) {
+  const sites=[];
+  let last=-spacing;
+  for(let i=1;i<R.n;i++) {
+    const axis=Math.abs(R.TX[i])>Math.abs(R.TZ[i]) ? R.SX : R.SZ;
+    const a=axis[i-1],b=axis[i];
+    if(Math.floor(a/spacing)===Math.floor(b/spacing))continue;
+    const cross=Math.floor(Math.max(a,b)/spacing)*spacing;
+    const s=(i-1+(cross-a)/(b-a))*STEP;
+    if(s-last<spacing*.7)continue;
+    sites.push(s);last=s;
+  }
+  return sites;
+}
+let overlay=[];
 function buildWorld() {
   const L = R.len;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(30000, 30000), MAT.grass);
+  {
+    for (let i=0;i<3;i++) INSTDEF['avenue'+i] ??= avenueSpecies(canvasTex,mulberry32(327+i),i);
+  }
+  $('osmCredit').hidden = false;
+  updateCity ??= buildCity(scene, canvasTex, buildInstances);
+  const existing=new Set(scene.children);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(35000, 35000, 160, 160), MAT.grass);
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
-  const mid = posAt(L / 2); ground.position.set(mid.x, -0.02, mid.z); scene.add(ground);
+  ground.position.set(0, -0.09, 0); scene.add(ground);
   // 主路
   ribbon(0, L, -7.5, 7.5, 0.02, MAT.road, 24);
   // Game navigation markings: advisory only, never auto-steer.
@@ -440,16 +416,34 @@ function buildWorld() {
   for(let s=25;s<L-10;s+=45){const a=new THREE.Mesh(arrowGeo,arrowMat);place(a,s,3.7,.065);}
   // 港湾
   R.stations.forEach(st => ribbon(st.s - 38, st.s + 22, 7.45, s => 7.5 + Math.max(0.01, bayDepthAt(s)), 0.025, MAT.bay, 0, 'local'));
-  const interEx = R.inters.map(I => [I.s - 9, I.s + 9]);
+  const opening = 13;
+  const interEx = R.inters.map(I => [I.s - opening, I.s + opening]);
   const bayEx = R.stations.map(st => [st.s - 38, st.s + 22]);
   gaps(0, L, interEx.concat(bayEx)).forEach(([a, b]) => ribbon(a, b, 7.5, 10.5, 0.08, MAT.verge));
   gaps(0, L, interEx).forEach(([a, b]) => { ribbon(a, b, -10.5, -7.5, 0.08, MAT.verge); ribbon(a, b, 10.5, 14, 0.15, MAT.side, 8); ribbon(a, b, -14, -10.5, 0.15, MAT.side, 8); });
   // 路口
-  const crossTex = canvasTex(64, 64, g => { g.fillStyle = '#3b3c3f'; g.fillRect(0, 0, 64, 64); });
   const cwTex = canvasTex(512, 64, g => { g.fillStyle = '#ececec'; for (let x = 0; x < 512; x += 34) g.fillRect(x + 4, 0, 18, 64); });
+  {
+    let previous=-Infinity;
+    const stripes=new THREE.MeshStandardMaterial({map:cwTex,transparent:true});
+    for (const {s} of intersections(R,STEP,true)) {
+      if (s-previous<15) continue;
+      previous=s;
+      const group=new THREE.Group();
+      const crossing=new THREE.Mesh(new THREE.PlaneGeometry(15,3.4),stripes);
+      crossing.rotation.x=-Math.PI/2;
+      group.add(crossing); place(group,s,0,.04);
+    }
+  }
   R.inters.forEach(I => {
-    const cr = new THREE.Mesh(new THREE.CircleGeometry(15, 32), new THREE.MeshStandardMaterial({ map: crossTex, roughness: .9 })); cr.rotation.x = -Math.PI/2; const corner = posAt(I.s); cr.position.set(corner.x,.03,corner.z); cr.receiveShadow = true; scene.add(cr);
-    for (const k of [-9.5, 9.5]) { const cw = new THREE.Mesh(new THREE.PlaneGeometry(15, 4), new THREE.MeshStandardMaterial({ map: cwTex, transparent: true })); cw.rotation.x = -Math.PI / 2; const g = new THREE.Group(); g.add(cw); place(g, I.s + k, 0, 0.035); }
+    if (I.road) {
+      const g=new THREE.Group();
+      const plate=signBox(I.road,4.4,.9,{bg:'#176293',border:'#fff',glow:true});
+      plate.position.y=3.8; g.add(plate);
+      box(.1,3.4,.1,MAT.metal,0,1.7,0,g);
+      place(g,I.s-18,10.2,0);
+    }
+    if (!I.signal) return;
     const sl = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 0.4), MAT.stripe); sl.rotation.x = -Math.PI / 2; const gs = new THREE.Group(); gs.add(sl); place(gs, I.stopS, 3.75, 0.036);
     const sl2 = sl.clone(); const gs2 = new THREE.Group(); gs2.add(sl2); place(gs2, I.s + 13, -3.75, 0.036);
     // 信号灯
@@ -460,7 +454,6 @@ function buildWorld() {
       box(6.5, 0.18, 0.18, MAT.metal, 3.2, 6.3, 0, g);
       box(0.5, 1.5, 0.45, MAT.dark, 5.0, 5.7, 0, g);
       I.mats.forEach((m, k) => { const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), m); b.position.set(5.0, 6.2 - k * 0.48, -0.25); g.add(b); });
-      if (sd > 0) { const rs = signBox(I.road + ' →', 5, 1.1, { bg: '#1a56b0', border: '#fff', glow: true }); rs.position.set(2.5, 7.6, 0); g.add(rs); box(0.2, 1.4, 0.2, MAT.metal, 0, 7.2, 0, g); }
       // g: local +x 指向路中心；放在路右侧，面向来车
       place(g, I.s + sd * 10, sd * 9.2, 0, sd > 0 ? 0 : Math.PI);
     }
@@ -498,46 +491,33 @@ function buildWorld() {
     st.board = brd;
     const cnt = i === R.stations.length - 1 ? 0 : 1 + Math.floor(rnd() * 6);
     for (let k = 0; k < cnt; k++) { const p = makePerson(); place(p, st.s - 14 + rnd() * 14, 11.4 + rnd() * 1.8, 0.3, Math.PI / 2 + rr(-.5, .5)); st.waiting.push(p); }
-    buildLandmark(st, i, R.stations.length);
   });
-  // 程序化街景
-  for (let s = 0; s < L; s += 12) {
-    const z = zoneAtS(s);
-    for (const sd of [-1, 1]) {
-      if (nearInter(s, 14)) continue;
-      const nearSt = sd > 0 && nearStation(s, -40, 30);
-      const urban = ['commercial', 'residential', 'school', 'hospital', 'library', 'metro'].includes(z);
-      if (urban && !nearSt && z !== 'bridge') tree(s + rr(-2, 2), sd * 12.4, 'banyan');
-      if (z === 'plum') { for (let k = 0; k < 3; k++) tree(s + rr(0, 12), sd * rr(15, 70), rnd() < .8 ? 'plum' : 'banyan'); if (rnd() < .04) building('vil', s, sd * rr(40, 70), 10, 5, 12, 0xffffff); }
-      else if (z === 'forest') { for (let k = 0; k < 4; k++) tree(s + rr(0, 12), sd * rr(15, 90), rnd() < .5 ? 'pine' : 'banyan'); }
-      else if (z === 'village') {
-        if (rnd() < .65) { const w = rr(6, 9), d = rr(8, 11), h = 3 * Math.floor(rr(2, 5.5)); const p = building('vil', s, sd * rr(18, 30), w, h, d, pick([0xffffff, 0xf1e4d0, 0xf6d9d0, 0xe0e6ea]));
-          if (rnd() < .45) inst('roof', p.x, h, p.z, p.h, w * 1.05, 2.2, d * 1.05, pick([0xa9472c, 0x8b3a22, 0x6b6b6b])); }
-        if (rnd() < .5) tree(s + rr(0, 12), sd * rr(14, 40), rnd() < .5 ? 'banyan' : 'pine');
-      } else if (z === 'bridge') { if (Math.abs(s - R.stations.find(t => t.zone === 'bridge').s - 60) > 50) tree(s, sd * rr(15, 40), 'banyan'); }
-      else if (z === 'residential') {
-        if (s % 48 < 12) building('res', s, sd * rr(38, 55), rr(16, 22), rr(60, 96), rr(14, 18), pick([0xffffff, 0xf3ede2, 0xe4ecf2, 0xf7e9e0]));
-        if (rnd() < .5) tree(s + rr(0, 12), sd * rr(16, 28), 'banyan');
-      } else {
-        if (s % 24 < 12 && !(nearSt && z === 'metro')) building('com', s, sd * rr(24, 32), rr(14, 22), rr(14, 46), rr(14, 20), pick([0xffffff, 0xdde6ee, 0xeee3d6, 0xc8d6e0]));
-        if (rnd() < .3) tree(s + rr(0, 12), sd * rr(16, 22), 'banyan');
-      }
+  {
+    // Street furniture and planting are design details, not surveyed OSM trees.
+    for (const s of streetSites(10)) for (const side of [-1,1]) {
+      if (nearInter(s,17) || (side>0 && nearStation(s,-43,29))) continue;
+      const center=posAt(s);
+      const phase=Math.round(center.x+center.z);
+      const p=posAt(s+1.4*Math.sin(phase*.47),side*9.8);
+      const height=10.8+Math.sin(phase*.13)*1.65+side*Math.cos(phase*.081);
+      plant(inst,Math.round(p.x*10)/10,Math.round(p.z*10)/10,height,9.5+1.6*Math.sin(phase*.25));
+      const hedge=posAt(s,side*8.4);
+      if (Math.cos(phase*.027)>-.4) inst('hedge',hedge.x,.08,hedge.z,hedge.h,.85,.45+.16*Math.cos(phase),10.3);
+    }
+    for (const side of [-1,1]) {
+      const cuts=side>0 ? interEx.concat(bayEx) : interEx;
+      gaps(0,L,cuts).forEach(([a,b])=>ribbon(a,b,Math.min(side*7.48,side*7.75),Math.max(side*7.48,side*7.75),.095,MAT.concrete));
     }
   }
-  // 商铺招牌（沿街立面，单独小块）
-  for (let s = 0; s < L; s += 18) {
-    const z = zoneAtS(s); if (!['commercial', 'metro', 'village'].includes(z) || nearInter(s, 14)) continue;
-    for (const sd of [-1, 1]) if (rnd() < .5) { const p = posAt(s, sd * 15.5); inst('shop', p.x, 3.6, p.z, p.h, 0.3, 0.9, rr(3, 6), pick([0xd62828, 0xf77f00, 0x1d70b8, 0x2a9d8f, 0xffbe0b, 0x8338ec])); }
-  }
   // 路灯
-  for (let s = 10; s < L; s += 42) for (const sd of [-1, 1]) {
+  for (const s of streetSites(40)) for (const sd of [-1, 1]) {
     if (nearInter(s, 14) || (sd > 0 && nearStation(s, -42, 26))) continue;
-    const p = posAt(s, sd * 10.9), q = posAt(s, sd * 9.6);
-    inst('pole', p.x, 0, p.z, 0, 1, 9, 1); inst('arm', (p.x + q.x) / 2, 9, (p.z + q.z) / 2, p.h + Math.PI / 2, 1, 1, 1.4); inst('lamp', q.x, 8.9, q.z, p.h, 1, 1, 1);
+    const p = posAt(s, sd * 10.9), q = posAt(s, sd * 7.1);
+    inst('pole', p.x, 0, p.z, 0, 1, 9, 1); inst('arm', (p.x + q.x) / 2, 9, (p.z + q.z) / 2, p.h + Math.PI / 2, 1, 1, 3.8); inst('lamp', q.x, 8.9, q.z, p.h, 1, 1, 1);
   }
-  // 远山
-  for (let i = 0; i < 260; i++) { const s = rr(-300, L + 300), sd = rnd() < .5 ? -1 : 1, p = posAt(s, sd * rr(260, 900)); const r = rr(90, 260); let clear=true; for(let k=0;k<R.n;k+=8)if(Math.hypot(p.x-R.SX[k],p.z-R.SZ[k])<r+35){clear=false;break;} if(clear)inst('hill', p.x, -2, p.z, rnd() * 6, r, rr(40, 150), r); }
   buildInstances();
+  for(const key of Object.keys(INST)) delete INST[key];
+  overlay=scene.children.filter(m=>!existing.has(m));
 }
 
 /* ===================== 人物 ===================== */
@@ -952,6 +932,16 @@ function applyWeather(k) {
   scene.background = makeSkyTex(w.sky[0], w.sky[1]);
   scene.fog.color.set(w.fog); scene.fog.near = w.fogN; scene.fog.far = w.fogF;
   sun.intensity = w.sun; sun.color.set(w.sunCol); hemi.intensity = w.hemi;
+  if (updateCity) {
+    hemi.groundColor.set(0xa6a091);
+    hemi.intensity=w.hemi*1.48;
+    scene.fog.near=w.fogN*.52;
+    scene.fog.far=w.fogF*.86;
+    for (let i=0;i<3;i++) {
+      const mat=INSTDEF['avenue'+i]?.mat;
+      if (mat) mat.color.setScalar(Math.min(.95,w.hemi));
+    }
+  }
   G.sunDir = new THREE.Vector3(Math.cos(w.sunEl) * 0.6, Math.sin(w.sunEl), Math.cos(w.sunEl) * 0.8).normalize();
   Object.values(MAT.bld).forEach(m => m.emissiveIntensity = w.win);
   MAT.lampHead.emissiveIntensity = w.lamps;
@@ -1068,7 +1058,7 @@ function toggleDoor(k) {
   AU.door();
   if (open) {
     B.doorOpen[k] = true;
-    if (Math.abs(B.v) <= 0.5 && R.current === null && stationReady(R.next)) {
+    if (!G.free && Math.abs(B.v) <= 0.5 && R.current === null && stationReady(R.next)) {
       arrive(R.next);
     }
   } else {
@@ -1172,9 +1162,11 @@ function updateBus(dt) {
   // 转向：随车速减小最大转角，未按左右键时顺着弯道轻柔回正引导
   const maxSt = C.maxSteer / (1 + av / C.steerSpeedK);
   let targetSteer = stIn * maxSt;
-  if (!stIn && av > 0.5 && R) {
+  if (!G.free && !stIn && av > 0.5 && R) {
     const lookRoad = posAt(Math.min(R.len - 1, B.s + Math.max(8, av * 0.9)), 0);
-    const curveErr = angleDiff(lookRoad.h, B.h);
+    // Positive road offsets point right. Ease back into the outer lane on release.
+    const correction = clamp(Math.atan2(B.off - 5.5, 14 + av), -.3, .3);
+    const curveErr = angleDiff(lookRoad.h + (B.v > 0 ? correction : 0), B.h);
     targetSteer = clamp(curveErr * 0.55, -maxSt * 0.8, maxSt * 0.8);
   }
   const rate = stIn ? C.steerRate * 1.15 : C.steerReturn;
@@ -1209,6 +1201,24 @@ function updateBus(dt) {
   const ox = -C.rearAxleZ;
   B.x = B.rx + Math.sin(B.h) * ox; B.z = B.rz + Math.cos(B.h) * ox;
   // 投影到道路 + 无阻挡软走廊引导（绝不回退卡墙、绝不削减车速、终点无缝循环）
+  if (G.free) {
+    if (B.thr) B.doorOpen.fill(false);
+    // Free steering stays independent of route progress. Only pull toward
+    // the nearest street when well outside the paved area.
+    let distance=Infinity,ex=0,ez=0;
+    for(const line of roadsNear(B.x,B.z)) for(let i=2;i<line.length;i+=2) {
+      const x=line[i-2]/10,z=line[i-1]/10;
+      const dx=line[i]/10-x,dz=line[i+1]/10-z;
+      const t=clamp(((B.x-x)*dx+(B.z-z)*dz)/(dx*dx+dz*dz||1),0,1);
+      const a=x+t*dx-B.x,b=z+t*dz-B.z;
+      if(a*a+b*b<distance){distance=a*a+b*b;ex=a;ez=b}
+    }
+    if(distance>100 && Number.isFinite(distance)) {
+      const k=(1-10/Math.sqrt(distance))*(1-Math.exp(-dt*6));
+      B.x+=ex*k;B.rx+=ex*k;B.z+=ez*k;B.rz+=ez*k;
+    }
+    return;
+  }
   const pr = project(B.x, B.z, B.idx); B.idx = pr.idx; B.s = pr.s; B.off = pr.off;
   const corridor = applySoftCorridor(B, { routeLen: R.len, rearAxleZ: C.rearAxleZ, posAt, project });
   if (corridor.wrapped) {
@@ -1226,6 +1236,7 @@ function updateRules() {
   const cyc = CONFIG.lights, T = cyc.green + cyc.yellow + cyc.red;
   for (const I of R.inters) {
     const t = (G.time + I.phase) % T; I.state = t < cyc.green ? 'G' : t < cyc.green + cyc.yellow ? 'Y' : 'R';
+    if (!I.mats) continue;
     I.mats[0].emissiveIntensity = I.state === 'R' ? 3 : 0; I.mats[1].emissiveIntensity = I.state === 'Y' ? 3 : 0; I.mats[2].emissiveIntensity = I.state === 'G' ? 3 : 0;
   }
 }
@@ -1268,6 +1279,14 @@ function buildProgress() {
     if (i === R.current) li.className = 'cur'; else if (i === R.next && R.current === null) li.className = 'next';
     ul.appendChild(li);
   });
+  const start = R.stations[0], end = R.stations.at(-1);
+  $('journeyStart').textContent = nameOuter(start.name);
+  $('journeyEnd').textContent = nameOuter(end.name);
+  $('milestones').replaceChildren(...R.stations.map(st => {
+    const dot = document.createElement('i');
+    dot.style.left = 100 * (st.s - start.s) / (end.s - start.s) + '%';
+    return dot;
+  }));
   const focus = Math.max(0, (R.current ?? R.next) - 3);
   ul.style.transform = `translateY(${-focus * 20}px)`;
 }
@@ -1311,13 +1330,28 @@ function drawCabDash() {
 }
 function updateHUD(dt) {
   hudT -= dt; if (hudT > 0) return; hudT = 0.1;
-  const tgt = R.current !== null ? R.stations[R.current] : R.stations[R.next];
+  const tgt = G.free ? null : R.stations[R.current ?? R.next];
   $('nextSt').textContent = R.current !== null ? '停靠：' + R.stations[R.current].name : (tgt ? tgt.name : '-');
+  if(G.free) {
+    const near=nearestRoute();
+    $('nextSt').textContent='自由驾驶';
+    $('assist').textContent=near.distance<14?'恢复跟线':'回线 '+Math.round(near.distance)+'m';
+  }
   $('nextDist').textContent = tgt ? Math.max(0, tgt.s - B.s - 5).toFixed(0) + ' m' : '-';
   $('score').textContent = G.score.toFixed(1); $('score').style.color = G.score > 85 ? '#7dffb0' : G.score > 60 ? '#ffd54a' : '#ff6b6b';
   const t = G.time | 0; $('clock').textContent = String(t / 60 | 0).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
   const st0 = R.stations[0].s, stN = R.stations[R.stations.length - 1].s;
-  $('progBar').style.width = clamp((B.s + 5 - st0) / (stN - st0), 0, 1) * 100 + '%';
+  const front = B.s + 5;
+  const progress = clamp((front - st0) / (stN - st0), 0, 1) * 100 + '%';
+  $('progBar').style.width = $('journeyFill').style.width = $('journeyBus').style.left = progress;
+  const phase = R.current !== null ? '停靠' : tgt?.preAnn ? '到站' : '下一站';
+  $('journeyStop').textContent = G.free ? '自由驾驶 · 暂停报站' : tgt ? phase + ' · ' + tgt.name : '本趟完成';
+  $('remaining').textContent = G.free ? '' : '余 ' + (Math.max(0, stN - front) / 1000).toFixed(2) + ' km';
+  const dots = $('milestones').children;
+  R.stations.forEach((st, i) => {
+    const state = st === tgt ? 'target' : st.state === 'done' ? 'passed' : '';
+    if (dots[i].className !== state) dots[i].className = state;
+  });
   $('iGear').textContent = B.gear; $('iGear').className = B.gear === 'R' ? 'bad' : 'on';
   $('iDoor0').className = B.doorOpen[0] ? 'warn' : ''; $('iDoor1').className = B.doorOpen[1] ? 'warn' : '';
   const blink = Math.floor(G.time * 2.6) % 2 === 0;
@@ -1348,6 +1382,14 @@ function drawRouteMap(){
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const p of R.raw){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
   const scale=(MAP.follow?Math.min(w,h)/600:Math.min((w-42)/(maxX-minX),(h-36)/(maxZ-minZ)))*MAP.zoom,cx=MAP.follow?B.x:(minX+maxX)/2,cz=MAP.follow?B.z:(minZ+maxZ)/2;
   const xy=p=>({x:w/2+(p.x-cx)*scale,y:h/2+(p.z-cz)*scale});
+  if (MAP.follow) {
+    g.strokeStyle='#40596a'; g.lineWidth=2; g.beginPath();
+    for(const line of roadsNear(cx,cz)) for(let i=0;i<line.length;i+=2) {
+      const x=w/2+(line[i]/10-cx)*scale, y=h/2+(line[i+1]/10-cz)*scale;
+      if(i)g.lineTo(x,y);else g.moveTo(x,y);
+    }
+    g.stroke();
+  }
   // Actual source vertices, not a straight line connecting stop markers.
   for(let i=1;i<R.raw.length;i++){const a=xy(R.raw[i-1]),b=xy(R.raw[i]),inf=R.data.edges[i-1]?.[0];g.strokeStyle=inf?'#ffad5c':'#60cddd';g.setLineDash(inf?[5,3]:[]);g.lineWidth=2;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();}
   g.setLineDash([2,3]);g.strokeStyle='#7f8a96';for(const [a,b]of [[{x:R.SX[0],z:R.SZ[0]},R.raw[0]],[R.raw.at(-1),{x:R.SX.at(-1),z:R.SZ.at(-1)}]]){const p=xy(a),q=xy(b);g.beginPath();g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke();}
@@ -1356,13 +1398,14 @@ function drawRouteMap(){
   const p=xy(B);g.save();g.translate(p.x,p.y);g.rotate(-B.h);g.fillStyle='#fff';g.strokeStyle='#071019';g.lineWidth=1.5;g.beginPath();g.moveTo(0,10);g.lineTo(-6,-7);g.lineTo(0,-3);g.lineTo(6,-7);g.closePath();g.fill();g.stroke();g.restore();
   g.fillStyle='#bdeefa';g.font='bold 12px sans-serif';g.fillText('N ↑',9,17);
   const lonlat=toWGS(B.x,B.z),edge=R.data.edges[R.edgeIndex[clamp(B.idx,0,R.n-1)]],turn=R.inters.find(I=>I.s>B.s+8);
-  const turnText=turn?((turn.turn>0?'左转':'右转')+' '+Math.max(0,turn.s-B.s).toFixed(0)+' m · 建议≤15km/h'):'沿道路驶往终点';
+  const turnText=turn&&Math.abs(turn.turn)>.25?((turn.turn>0?'左转':'右转')+' '+Math.max(0,turn.s-B.s).toFixed(0)+' m · 建议≤15km/h'):'沿道路驶往终点';
   $('navInfo').textContent=(edge?edge[2]+(edge[0]?'（推定）':'（OSM参考）'):'游戏终点延伸区')+' | '+lonlat[0].toFixed(6)+', '+lonlat[1].toFixed(6)+' WGS84 | 已驶 '+(R.travel/1000).toFixed(2)+' / 全程 '+((R.len-120)/1000).toFixed(2)+' km | '+turnText;
   if (R.data.schematic) {
     $('navInfo').textContent = '游戏示意道路 · 已驶 '+(R.travel/1000).toFixed(2)+' / 示意全程 '+((R.len-120)/1000).toFixed(2)+' km | '+turnText;
   }
-  $('mapSource').textContent = R.data.schematic ? '站序来源' : 'OSM来源';
-  $('mapSource').href = R.data.source || 'https://www.openstreetmap.org/relation/'+R.data.relation;
+  if(G.free) $('navInfo').textContent='自由驾驶 · 点回线返回最近的本线道路';
+  $('mapSource').textContent = 'OSM来源';
+  $('mapSource').href = R.data.relation ? 'https://www.openstreetmap.org/relation/'+R.data.relation : 'https://www.openstreetmap.org/#map=15/'+lonlat[1]+'/'+lonlat[0];
 }
 function layoutMirrors() {
   const W = innerWidth, H = innerHeight;
@@ -1405,7 +1448,7 @@ function selectRoute() {
     o.querySelector('h3').textContent = `${d.name} ▶ ${stations.at(-1)}`;
     o.querySelector('p').textContent = `${stations[0]} 发车，共 ${stations.length} 站`;
   });
-  $('routeNote').textContent = CONFIG.routeNo !== '327' ? `${CONFIG.routeNo} 路：公开站序参考，${Object.values(CONFIG.directions).map(d => d.name + ' ' + d.stations.length + ' 站').join(' / ')}。道路、里程与停靠位为游戏示意，不能据此乘车。` : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
+  $('routeNote').textContent = CONFIG.routeNo !== '327' ? `${CONFIG.routeNo} 路：公开站序参考，${Object.values(CONFIG.directions).map(d => d.name + ' ' + d.stations.length + ' 站').join(' / ')}。基于 OSM 路网推算线位及停靠位，不能据此乘车。` : '327 路：WGS84 OSM 道路参考快照（2026-12-07），站位含投影及示意配置，不能据此乘车。';
 }
 for (const route of LOCAL_ROUTES) {
   const option = document.createElement('option');
@@ -1440,7 +1483,76 @@ $('startBtn').onclick = () => {
   $('startBtn').textContent = '正在生成线路…';
   setTimeout(startGame, 30);
 };
+function nearestRoute() {
+  let best=Infinity,index=0;
+  for(let i=0;i<R.n;i++) {
+    const d=(R.SX[i]-B.x)**2+(R.SZ[i]-B.z)**2;
+    if (d<best) {best=d;index=i}
+  }
+  return project(B.x,B.z,index);
+}
+function silence() {
+  announcer.dispose(); announcer.nextLap();
+  $('sub').style.display='none';
+}
+function leaveStop() {
+  for (const w of walkers) scene.remove(w.m);
+  boardQ=[];alightQ=[];walkers=[];
+  B.doorOpen.fill(false);B.doorDwell=0;
+}
+$('assist').onclick=()=>{
+  silence();leaveStop();$('toasts').replaceChildren();
+  G.free=!G.free;
+  if(G.free) {
+    R.current=null;
+    MAP.follow=true; MAP.zoom=1; $('mapMode').textContent='跟随';
+    $('navmap').open=innerWidth>=960;
+    toast('自由驾驶 · 可驶入支路，点回线恢复报站','info');
+    return;
+  }
+  $('navmap').open=false;
+  const near=nearestRoute();
+  const q=posAt(near.s,5.5);
+  Object.assign(B,{s:near.s,idx:near.idx,off:5.5,h:q.h,x:q.x,z:q.z,steer:0,
+    rx:q.x+Math.sin(q.h)*CONFIG.bus.rearAxleZ,rz:q.z+Math.cos(q.h)*CONFIG.bus.rearAxleZ});
+  R.current=null;
+  R.next=R.stations.findIndex(st=>st.s>=B.s+5);
+  if(R.next<0) R.next=R.stations.length-1;
+  R.stations.forEach((st,i)=>{st.state=i<R.next?'done':'';st.preAnn=false});
+  buildProgress();announceNextStop(R.next);
+  $('assist').textContent='自由驾驶';
+};
+const openNetwork=networkMap(ROUTES,GEODATA,toMeters,(id,dir)=>{
+  $('routeSelect').value=id;G.dirSel=dir;selectRoute();
+  unlockAudioAndSpeech();
+  startGame();
+},()=>G.started?B:null);
+$('pickBus').onclick=$('changeBus').onclick=()=>openNetwork($('routeSelect').value,G.dirSel);
+function removeOverlay() {
+  silence();leaveStop();updateCity.clear();$('toasts').replaceChildren();
+  Object.assign(MAP,{selected:null,follow:false,lastX:null,lastZ:null,zoom:1});
+  $('mapMode').textContent='全线';
+  const shared=new Set(Object.values(MAT));
+  for(const m of overlay) {
+    scene.remove(m);
+    m.traverse(o=>{
+      if(o.isInstancedMesh) {o.dispose();return}
+      if(!o.isMesh || Object.values(PG).includes(o.geometry))return;
+      o.geometry.dispose();
+      if(o.material && !shared.has(o.material) && !Array.isArray(o.material)){
+        if (o.material.map && !Object.values(TEX).includes(o.material.map)) o.material.map.dispose();
+        o.material.dispose();
+      }
+    });
+  }
+  overlay=[];
+  Object.assign(B,{v:0,steer:0,gear:'D',flags:{},cool:{}});
+  Object.assign(G,{time:0,free:false,finished:false,served:0});
+  $('assist').textContent='自由驾驶';
+}
 function startGame() {
+  const transfer=G.started;
+  if(transfer) removeOverlay();
   AU.init();
   announcer.unlock();
   selectRoute();
@@ -1451,7 +1563,8 @@ function startGame() {
   G.dir = +G.dirSel;
   buildRoute(G.dir);
   R.lapStartTime = G.time;
-  makeBus(); buildWorld(); buildRain();
+  if(!transfer) {makeBus();buildRain()}
+  buildWorld();
   drawLED();
   // 初始位置：首站港湾内
   const st0 = R.stations[0], p = posAt(st0.s - 7, 8.9);
@@ -1461,9 +1574,12 @@ function startGame() {
   camChase.position.set(B.x - Math.sin(B.h) * 17, 6.5, B.z - Math.cos(B.h) * 17);
   // AI
   const T = CONFIG.traffic;
+  if(transfer) for(const c of AI) respawn(c,B.s,true);
+  else {
   for (let i = 0; i < T.sameCars; i++) spawnAI('car', 1, 1.75, B.s);
   for (let i = 0; i < T.oncomingCars; i++) spawnAI('car', -1, i % 2 ? -1.75 : -5.25, B.s);
   for (let i = 0; i < T.bikes; i++) spawnAI('bike', i % 3 ? 1 : -1, i % 3 ? 6.7 : -6.7, B.s);
+  }
   applyWeather(G.wxSel);
   $('terminus').textContent = R.stations[R.stations.length - 1].name;
   $('dirLbl').textContent = CONFIG.directions[G.dir].name + ' · 开往';
@@ -1475,7 +1591,7 @@ function startGame() {
   B.doorOpen[0] = true;
   buildProgress(); layoutMirrors();
   toast('左手控制左转/右转，右手控制刹车/加速，全程顺畅无阻挡！', 'good');
-  last = performance.now(); requestAnimationFrame(loop);
+  last = performance.now(); if(!transfer) requestAnimationFrame(loop);
 }
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
@@ -1488,10 +1604,12 @@ const camPos = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if ($('cityPicker')?.open) return;
   if (!G.finished) {
     G.time += dt;
-    updateBus(dt); updateRules(); updateStations(dt); updateAI(dt);
+    updateBus(dt); updateRules(); if(!G.free) updateStations(dt); updateAI(dt);
   }
+  updateCity?.(B);
   updateVisuals(dt); updateCameras(dt);
   AU.update(dt, B.thr || 0);
   const cam = G.view === 'cab' ? camCab : camChase;
