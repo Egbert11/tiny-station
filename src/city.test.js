@@ -2,10 +2,42 @@
 import { readFileSync } from 'node:fs';
 import { LOCAL_ROUTES } from './localRoutes.js';
 import { ROUTE_396 } from './routes396.js';
-import city from './cityData.js';
+import city, { guide, guideStreet } from './cityData.js';
+import { roadsNear } from './city327.js';
 import services from './services.json';
 
 describe('Shared Huangpu network', () => {
+  it('connects the 329 and 396 roads with continuous free-drive coverage', () => {
+    const project=([lon,lat])=>{
+      const ky=Math.PI*6378137/180;
+      return {x:(lon-113.5180729)*ky*Math.cos(23.1818795*Math.PI/180),z:(23.1818795-lat)*ky};
+    };
+    const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+    expect(distance(guide[0],project(services[329][1].stations[1].p))).toBeLessThan(.1);
+    expect(distance(guide.at(-1),project(services[396][2].coordinates[9]))).toBeLessThan(.1);
+    expect(guideStreet(guide[0])).toBe('茅岗路');
+    expect(guideStreet(guide.at(-1))).toBe('玉树北路');
+    let length=0,worst=0;
+    for(let i=1;i<guide.length;i++){
+      const a=guide[i-1],b=guide[i],len=distance(a,b);
+      length+=len;
+      for(let m=0;m<len;m+=5){
+        const x=a.x+(b.x-a.x)*m/len,z=a.z+(b.z-a.z)*m/len;
+        let closest=Infinity;
+        for(const line of roadsNear(x,z))for(let j=2;j<line.length;j+=2){
+          const u=line[j-2]/10,v=line[j-1]/10;
+          const dx=line[j]/10-u,dz=line[j+1]/10-v;
+          const t=Math.max(0,Math.min(1,((x-u)*dx+(z-v)*dz)/(dx*dx+dz*dz||1)));
+          closest=Math.min(closest,(x-u-t*dx)**2+(z-v-t*dz)**2);
+        }
+        worst=Math.max(worst,Math.sqrt(closest));
+      }
+    }
+    expect(worst).toBeLessThan(2.2);
+    expect(length).toBeGreaterThan(7100);
+    expect(length).toBeLessThan(7300);
+  });
+
   it('runs 329 via the northbound Yufengwei stop once and returns to Yuzhu', () => {
     const route=LOCAL_ROUTES.find(r=>r.routeNo==='329');
     expect(route.loop).toBe(true);

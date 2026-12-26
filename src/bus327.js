@@ -1,3 +1,4 @@
+import { drawGuide, guide, guideStreet } from './cityData.js';
 import { networkMap } from './networkMap.js';
 import services from './services.json';
 import { avenueSpecies, plant } from './avenue.js';
@@ -1334,7 +1335,7 @@ function updateHUD(dt) {
   $('nextSt').textContent = R.current !== null ? '停靠：' + R.stations[R.current].name : (tgt ? tgt.name : '-');
   if(G.free) {
     const near=nearestRoute();
-    $('nextSt').textContent='自由驾驶';
+    $('nextSt').textContent=guideStreet(B)||'自由驾驶';
     $('assist').textContent=near.distance<14?'恢复跟线':'回线 '+Math.round(near.distance)+'m';
   }
   $('nextDist').textContent = tgt ? Math.max(0, tgt.s - B.s - 5).toFixed(0) + ' m' : '-';
@@ -1345,7 +1346,7 @@ function updateHUD(dt) {
   const progress = clamp((front - st0) / (stN - st0), 0, 1) * 100 + '%';
   $('progBar').style.width = $('journeyFill').style.width = $('journeyBus').style.left = progress;
   const phase = R.current !== null ? '停靠' : tgt?.preAnn ? '到站' : '下一站';
-  $('journeyStop').textContent = G.free ? '自由驾驶 · 暂停报站' : tgt ? phase + ' · ' + tgt.name : '本趟完成';
+  $('journeyStop').textContent = G.free ? '自由驾驶 · 黄线往返鱼珠与科学城' : tgt ? phase + ' · ' + tgt.name : '本趟完成';
   $('remaining').textContent = G.free ? '' : '余 ' + (Math.max(0, stN - front) / 1000).toFixed(2) + ' km';
   const dots = $('milestones').children;
   R.stations.forEach((st, i) => {
@@ -1380,6 +1381,10 @@ function drawRouteMap(){
   const c=$('routeMap'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const dpr=Math.min(devicePixelRatio||1,2);if(c.width!==Math.round(w*dpr)||c.height!==Math.round(h*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr);}
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.fillStyle='#0b1721';g.fillRect(0,0,w,h);
   let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;for(const p of R.raw){minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);}
+  if(G.free && !MAP.follow) for(const p of [...guide,B]){
+    minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
+    minZ=Math.min(minZ,p.z);maxZ=Math.max(maxZ,p.z);
+  }
   const scale=(MAP.follow?Math.min(w,h)/600:Math.min((w-42)/(maxX-minX),(h-36)/(maxZ-minZ)))*MAP.zoom,cx=MAP.follow?B.x:(minX+maxX)/2,cz=MAP.follow?B.z:(minZ+maxZ)/2;
   const xy=p=>({x:w/2+(p.x-cx)*scale,y:h/2+(p.z-cz)*scale});
   if (MAP.follow) {
@@ -1390,6 +1395,7 @@ function drawRouteMap(){
     }
     g.stroke();
   }
+  if(G.free)drawGuide(g,p=>{const {x,y}=xy(p);return [x,y]});
   // Actual source vertices, not a straight line connecting stop markers.
   for(let i=1;i<R.raw.length;i++){const a=xy(R.raw[i-1]),b=xy(R.raw[i]),inf=R.data.edges[i-1]?.[0];g.strokeStyle=inf?'#ffad5c':'#60cddd';g.setLineDash(inf?[5,3]:[]);g.lineWidth=2;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke();}
   g.setLineDash([2,3]);g.strokeStyle='#7f8a96';for(const [a,b]of [[{x:R.SX[0],z:R.SZ[0]},R.raw[0]],[R.raw.at(-1),{x:R.SX.at(-1),z:R.SZ.at(-1)}]]){const p=xy(a),q=xy(b);g.beginPath();g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke();}
@@ -1403,7 +1409,7 @@ function drawRouteMap(){
   if (R.data.schematic) {
     $('navInfo').textContent = '游戏示意道路 · 已驶 '+(R.travel/1000).toFixed(2)+' / 示意全程 '+((R.len-120)/1000).toFixed(2)+' km | '+turnText;
   }
-  if(G.free) $('navInfo').textContent='自由驾驶 · 点回线返回最近的本线道路';
+  if(G.free) $('navInfo').textContent='沿黄色路标往返鱼珠与科学城 · 北接光谱西路，南接茅岗路南';
   $('mapSource').textContent = 'OSM来源';
   $('mapSource').href = R.data.relation ? 'https://www.openstreetmap.org/relation/'+R.data.relation : 'https://www.openstreetmap.org/#map=15/'+lonlat[1]+'/'+lonlat[0];
 }
@@ -1507,7 +1513,7 @@ $('assist').onclick=()=>{
     R.current=null;
     MAP.follow=true; MAP.zoom=1; $('mapMode').textContent='跟随';
     $('navmap').open=innerWidth>=960;
-    toast('自由驾驶 · 可驶入支路，点回线恢复报站','info');
+    toast('沿黄色路标往返鱼珠与科学城 · 点回线恢复报站','info');
     return;
   }
   $('navmap').open=false;
@@ -1609,7 +1615,7 @@ function loop(now) {
     G.time += dt;
     updateBus(dt); updateRules(); if(!G.free) updateStations(dt); updateAI(dt);
   }
-  updateCity?.(B);
+  updateCity?.(B,G.free);
   updateVisuals(dt); updateCameras(dt);
   AU.update(dt, B.thr || 0);
   const cam = G.view === 'cab' ? camCab : camChase;

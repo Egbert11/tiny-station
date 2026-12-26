@@ -8,6 +8,8 @@ from PIL import Image
 
 root = Path(sys.argv[1])
 south = '--329' in sys.argv
+link = '--link' in sys.argv
+regional = south or link
 geo = json.loads(Path('src/bus327.js').read_text('utf8').split('let ROUTE_GEO = ')[1].split(';')[0])
 lon, lat = geo['origin']
 ky = math.pi*6378137/180
@@ -22,12 +24,21 @@ from shapely.strtree import STRtree
 services=json.loads(Path('src/services.json').read_text('utf8'))
 for directions in services.values():
     for route in directions.values(): routes.append(LineString([xy(*p) for p in route['coordinates']]))
+if link:
+    from city_link import corridor
+    guide, street_names = corridor(root, services, xy)
+    routes.append(guide)
 path = unary_union(routes)
 path_index=STRtree(routes)
 def road_distance(p):return routes[path_index.nearest(p)].distance(p)
 area=box(-10600,7000,-5600,10400) if south else box(-11900,-6750,8850,4400)
+if link:
+    area=box(-10500,4400,-5500,7000)
 safe = path.buffer(16)
-ways = list({w['id']:w for dataset in (['ways.json','blocks.json'] if south else ['ways.json','blocks.json','overpass-api.de.json']) for w in json.loads((root/dataset).read_text('utf8'))['elements']}.values())
+datasets=['ways.json','blocks.json']
+if link: datasets+=['west.json','westblocks.json']
+elif not south: datasets.append('overpass-api.de.json')
+ways=list({w['id']:w for dataset in datasets for w in json.loads((root/dataset).read_text('utf8'))['elements']}.values())
 def coords(w):
     return [xy(p['lon'],p['lat']) for p in w['geometry']]
 
@@ -49,6 +60,11 @@ water = []
 lookup = {}
 names={}
 controls=json.loads((root/'nodes.json').read_text('utf8'))['elements']
+if link:
+    controls+=json.loads((root/'westnodes.json').read_text('utf8'))['elements']
+    controls=list({t['id']:t for t in controls if area.contains(Point(xy(t['lon'],t['lat'])))}.values())
+    city['guide']=pack(guide.coords)
+    city['streets']=street_names
 city['crossings']=[pack([xy(t['lon'],t['lat'])]) for t in controls if t['tags']['highway']=='crossing']
 signals=[Point(xy(t['lon'],t['lat'])) for t in controls if t['tags']['highway']=='traffic_signals' or t['tags'].get('crossing')=='traffic_signals']
 branches = Counter()
@@ -78,7 +94,7 @@ for w in ways:
 
 for n,k in branches.items():
     pt=Point(nodes[n])
-    if k>=3 and road_distance(pt)<1:
+    if k>=3 and road_distance(pt)<1 and (not link or area.contains(pt)):
         signal=any(pt.distance(q)<22 for q in signals)
         city['junctions'].append([*pack([nodes[n]]),signal,' / '.join(sorted(names.get(n,[])))])
 # Reserve both directions and keep the terminal extensions clear.
@@ -94,10 +110,28 @@ def surface(kind,g):
 
 # Keep road polygons local for GPU culling and bounded triangulation cost.
 from shapely.geometry import box
+if link:
+    # Keep room for a full-size bus through village bends.
+    roads.append(guide.buffer(6).intersection(area))
 paved = unary_union(roads)
-for x in range(-12000,9000,500):
-    for z in range(7000,10500,500) if south else range(-7000,4500,500):
+def grid(lo,hi):
+    return range(math.floor(lo/500)*500,math.ceil(hi/500)*500,500)
+left,top,right,bottom=area.bounds
+for x in grid(left,right):
+    for z in grid(top,bottom):
         surface('road',clip_by_rect(paved,x,z,x+500,z+500))
+if link:
+    # Decorative crossings on the guide road, one per junction cluster.
+    last=-100
+    for d in sorted(guide.project(Point(x/10,z/10)) for x,z,*_ in city['junctions']):
+        if d-last<55: continue
+        last=d
+        a,b=guide.interpolate(d-16),guide.interpolate(d-10)
+        angle=math.atan2(b.y-a.y,b.x-a.x)
+        from shapely.affinity import rotate, translate
+        for i in range(-5,6):
+            stripe=rotate(box(-2.6,i-.31,2.6,i+.31),angle,(0,0),use_radians=True)
+            surface('crosswalk',translate(stripe,a.x,a.y).intersection(paved))
 prepare(safe)
 for w in ways:
     t=w.get('tags',{})
@@ -108,6 +142,7 @@ for w in ways:
         continue
     poly = Polygon(pts).buffer(0)
     if not area.intersects(poly): continue
+    if link and not area.contains(poly.centroid) and "building" in t: continue
     if 'building' in t:
         if safe.intersects(poly):
             counts['excluded']+=1
@@ -159,7 +194,8 @@ for key,g in plots:
                 height={'hospital':25,'school':16,'commercial':30,'residential':36,'industrial':9}[key]
                 city['inferred'].append([height,key,pack(rotate(block,angle,pivot).exterior.coords[:-1])])
 # Roadside landscape design. The sites follow real pavement boundaries.
-clear=unary_union(footprints+water+[safe,paved]).buffer(2)
+tree_exclusion=guide.buffer(7) if link else safe
+clear=unary_union(footprints+water+[tree_exclusion,paved]).buffer(2)
 prepare(clear)
 city['avenues']=[]
 for line in parts(paved.buffer(5).boundary.intersection(path.buffer(180))):
@@ -167,11 +203,11 @@ for line in parts(paved.buffer(5).boundary.intersection(path.buffer(180))):
         p=line.interpolate(distance)
         if not clear.contains(p): city['avenues'].extend([round(p.x),round(p.y)])
 # Real relief with the driving corridor graded flat, no elevation changes to bus physics.
-dem={} if south else {y:Image.open(root/f'{y}.png').convert('RGB') for y in range(1775,1778)}
+dem={} if regional else {y:Image.open(root/f'{y}.png').convert('RGB') for y in range(1775,1778)}
 forest=unary_union(trees)
 forest=forest.difference(paved.buffer(3)).difference(safe)
 city['trees']=[]
-for x in [] if south else range(-5000,1500,40):
+for x in [] if regional else range(-5000,1500,40):
     row=[]
     for z in range(-5500,2000,40):
         p=Point(x,z)
@@ -186,7 +222,7 @@ for x in [] if south else range(-5000,1500,40):
 city['junctions']=sorted(set(map(tuple,city['junctions'])))
 from statistics import median
 all_roads=unary_union(list(lookup.values()))
-for route in [] if south else geo['routes'].values():
+for route in [] if regional else geo['routes'].values():
     line=LineString([xy(*p) for p in route['coordinates']])
     samples=[all_roads.distance(line.interpolate(i)) for i in range(0,int(line.length),5)]
     print('Road offsets at 5m: count, median, max (m)',len(samples),median(samples),max(samples))
@@ -215,7 +251,7 @@ for (x,z),chunk in chunks.items():
     points=[item[1] for item in chunk['surfaces']]
     xs=[x*1000,(x+1)*1000]+[p/10 for line in points for p in line[::2]]
     zs=[z*1000,(z+1)*1000]+[p/10 for line in points for p in line[1::2]]
-    filename=f'{x}_{z}.json'
+    filename=f'{x}_{z}.link.json' if link else f'{x}_{z}.json'
     city['tiles'].append([filename,min(xs),min(zs),max(xs),max(zs)])
     (folder/filename).write_text(json.dumps(chunk,separators=(',',':')))
-Path('src/city329.json' if south else 'src/city327.json').write_text(json.dumps(city,separators=(',',':')))
+Path('src/cityLink.json' if link else 'src/city329.json' if south else 'src/city327.json').write_text(json.dumps(city,separators=(',',':')))

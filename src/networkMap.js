@@ -1,4 +1,4 @@
-﻿import city from './cityData.js';
+﻿import city, { drawGuide } from './cityData.js';
 
 const colors=['#ffcb64','#6ae0cf','#ef92bc','#aaafff','#93d97a','#62bdff','#ff9776','#5af2ff'];
 export function networkMap(routes, geodata, project, pick, current) {
@@ -9,7 +9,7 @@ export function networkMap(routes, geodata, project, pick, current) {
     <div class="networkZoom"><button>＋</button><button>－</button><button>全域</button></div>
     <aside><div class="routeChoices"></div><div class="selectedTrip"></div>
       <button id="otherWay">切换方向</button><button id="driveTrip">驾驶这辆车 →</button></aside>
-    <small>© OpenStreetMap contributors · ODbL　游戏线路含推算路段</small>`;
+    <small>© OpenStreetMap contributors · ODbL　黄线为鱼珠 ⇄ 科学城示意通道</small>`;
   document.body.append(dialog);
   const canvas=dialog.querySelector('canvas'),g=canvas.getContext('2d');
   const $=s=>dialog.querySelector(s);
@@ -40,6 +40,7 @@ export function networkMap(routes, geodata, project, pick, current) {
       }
     }
     g.stroke();
+    drawGuide(g,screen);
     for(const t of [...trips.filter(t=>t!==selected),selected]){
       g.strokeStyle=t.color;g.globalAlpha=t===selected?1:.55;
       g.lineWidth=t===selected?5:2.5;g.beginPath();

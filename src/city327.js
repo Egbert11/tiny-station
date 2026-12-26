@@ -1,6 +1,6 @@
 import { plant } from './avenue.js';
 import * as THREE from 'three';
-import city from './cityData.js';
+import city, { guide, linkLines } from './cityData.js';
 
 // WGS84 east/south coordinates packed in decimetres. Keep geometry in local
 // batches so the two mirror cameras can cull blocks independently.
@@ -25,7 +25,7 @@ const palette = {
   school:[0xb2a896,-.015], hospital:[0xb2b9bb,-.014], parking:[0x898d90,-.013],
   residential:[0x8c9878,-.017], industrial:[0x95958d,-.018], commercial:[0xaba49a,-.016],
   construction:[0xa38c73,-.019], pitch:[0x519064,-.011], farmland:[0xaab270,-.012], green: [0x84a46b, -.013], wood: [0x486e53, -.01],
-  water: [0x408799, -.006], road: [0x50565b, .005], roof: [0x969690, 0],
+  crosswalk:[0xd1d5cb,.014], water: [0x408799, -.006], road: [0x50565b, .005], roof: [0x969690, 0],
 };
 function ring(data) {
   const points = [];
@@ -106,6 +106,8 @@ export function buildCity(scene, canvasTex, addTrees) {
           const dx=line[i]/10-x,dz=line[i+1]/10-z,length=Math.hypot(dx,dz);
           const start=run; run+=length;
           if(Math.floor(x/1000)!==cx || Math.floor(z/1000)!==cz || length<1) continue;
+          // The north and link files share part of grid row 4.
+          if(name.endsWith('.link.json') !== linkLines.has(line)) continue;
           const b=batch(x,z,stripe);
           function mark(d,off) {
             vertex(b,{x:x+(dx*d-dz*off)/length,y:z+(dz*d+dx*off)/length},.011,{r:1,g:1,b:1});
@@ -176,6 +178,19 @@ export function buildCity(scene, canvasTex, addTrees) {
     return meshes;
   }
 
+  // A single shared draw call. The beads mark the road in both directions.
+  const curve=new THREE.CurvePath();
+  const points=guide.map(p=>new THREE.Vector3(p.x,.06,p.z));
+  for(let i=1;i<points.length;i++) curve.add(new THREE.LineCurve3(points[i-1],points[i]));
+  const spacing=12;
+  const count=Math.ceil(curve.getLength()/spacing);
+  const markers=new THREE.InstancedMesh(
+    new THREE.CircleGeometry(.48,8).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({color:0xffdf52}), count);
+  for(let i=0;i<count;i++) {
+    markers.setMatrixAt(i,new THREE.Matrix4().makeTranslation(curve.getPoint(i/count)));
+  }
+  scene.add(markers);
   const staticMeshes=district({surfaces:[],buildings:[],inferred:[],avenues:[],trees:[],relief:city.relief});
   const loaded=new Map(), pending=new Set(), desired=new Set();
   let lastX=Infinity, lastZ=Infinity;
@@ -197,7 +212,8 @@ export function buildCity(scene, canvasTex, addTrees) {
       mesh.visible=(bus.x-center.x)**2+(bus.z-center.z)**2<(range+radius)**2;
     }
   }
-  const update=bus=>{
+  const update=(bus,free)=>{
+    markers.visible=free;
     if(Math.abs(bus.x-lastX)+Math.abs(bus.z-lastZ)>70) {
       lastX=bus.x;lastZ=bus.z;
       desired.clear();
