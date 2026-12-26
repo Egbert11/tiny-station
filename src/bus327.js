@@ -1443,6 +1443,10 @@ function selectRoute() {
   CONFIG.route.seed = [...CONFIG.routeNo].reduce((seed, c) => seed * 31 + c.charCodeAt(0), 0);
   ROUTE_GEO = GEODATA[CONFIG.routeNo];
   $('menuRouteNo').textContent = CONFIG.routeNo;
+  $('startBtn').textContent = CONFIG.routeNo + ' 路 · 发车';
+  for(const button of $('routeButtons').children){
+    button.setAttribute('aria-pressed',String(button.value===CONFIG.routeNo));
+  }
   if (!CONFIG.directions[G.dirSel]) G.dirSel = '1';
   document.querySelectorAll('#dirOpts .opt').forEach(o => {
     const d = CONFIG.directions[o.dataset.v];
@@ -1461,6 +1465,19 @@ for (const route of LOCAL_ROUTES) {
   option.value = route.routeNo;
   option.textContent = route.loop ? `${route.routeNo} 路 · ${route.loopLabel} · 环线` : `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
   $('routeSelect').appendChild(option);
+}
+const requestedRoute = new URLSearchParams(location.search).get('route');
+for (const id of Object.keys(ROUTES).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))) {
+  const button=document.createElement('button');
+  button.type='button';
+  button.value=button.textContent=id;
+  button.setAttribute('aria-label', '选择 '+id+' 路');
+  button.onclick=()=>{
+    $('routeSelect').value=id;
+    selectRoute();
+  };
+  $('routeButtons').appendChild(button);
+  if(id===requestedRoute) $('routeSelect').value=id;
 }
 $('routeSelect').onchange = selectRoute;
 selectRoute();

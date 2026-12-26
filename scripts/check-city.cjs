@@ -30,7 +30,13 @@ async function check() {
     page.setDefaultTimeout(12000);
     const shot = name=>page.screenshot({path:path.join(out,name+'.png')});
     await page.goto(process.env.BUS_URL || server.resolvedUrls.local[0]);
-    await page.locator('#routeSelect').selectOption('329');
+    const quick=page.locator('#routeButtons button[value="329"]');
+    assert.ok(await quick.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+    }));
+    await quick.tap();
+    assert.equal(await page.locator('#startBtn').innerText(),'329 路 · 发车');
     assert.match(await page.locator('#routeSelect option:checked').textContent(),/鱼珠.*裕丰围/);
     await page.locator('#routeSelect').selectOption('327');
     await page.locator('#pickBus').tap();

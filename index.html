@@ -230,6 +230,20 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 #travelMode button{font-size:13px;padding:10px;background:#082431e8}
 @media(max-width:680px){#cityPicker .routeChoices button{font-size:12px;padding:9px 4px;flex:1}#travelMode{left:4px;top:44%}#travelMode button{padding:7px}}
 @media(max-height:500px){#cityPicker aside{bottom:15px;padding:4px}#cityPicker button{padding:5px 9px}#cityPicker .selectedTrip{margin:2px;font-size:11px}#travelMode{top:47%}}
+#routeButtons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:7px}
+#routeButtons button{min-height:46px;border:1px solid #467872;border-radius:10px;background:#123630;color:#ddfff6;font:bold 18px system-ui;touch-action:pan-y}
+#routeButtons button[aria-pressed=true]{background:#78f2bf;border-color:#b6ffdc;color:#062b20}
+#menu .box{scroll-padding-bottom:76px}
+#startBtn{position:sticky;bottom:0;box-shadow:0 0 0 6px #0b201b;touch-action:manipulation;letter-spacing:1px}
+@media(max-width:660px){#routeButtons{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-height:500px){
+  #menu .box{padding:10px 14px}
+  #menu h1{font-size:20px}
+  #menu .lbl{margin-top:5px}
+  #startBtn{padding:10px;font-size:18px}
+  #routeButtons button{font-size:16px;min-height:40px}
+}
+@media(max-width:360px){#menu h1{font-size:18px}#cityPicker .routeChoices{display:grid;grid-template-columns:repeat(4,1fr)}}
 </style>
 </head>
 <body>
@@ -239,8 +253,8 @@ canvas#gl{position:fixed;inset:0;display:block;touch-action:none}
 
 <div id="menu"><div class="box panel">
   <h1><b id="menuRouteNo">327</b>广州公交模拟驾驶</h1>
-  <div class="sub">黄埔区 · 327 / 327A / 328 / 329 / 333 / 396 / 446 / 夜60 · 纯电动公交车 · 三语报站 · 平板双手畅玩</div>
-  <div class="lbl">① 选择公交线路</div>
+  <div class="lbl">① 点选公交线路</div>
+  <div id="routeButtons" role="group" aria-label="直选公交线路"></div>
   <button type="button" id="pickBus">⌖　城市地图 · 选车驾驶</button>
   <select id="routeSelect"  aria-label="选择公交线路" style="width:100%;padding:12px;font-size:16px;border-radius:8px;background:#123c30;color:#fff">
     <option value="327">327 路 · 萝岗香雪 ⇄ 长岭路（贤江西）</option>
