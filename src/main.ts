@@ -1,4 +1,5 @@
-import './bus327.js';
+import { childMode } from './childMode';
+childMode(() => import('./bus327.js'));
 
 // Refresh an already controlled menu after an update. Never reset a drive
 // or reload the page when a first-time install claims this tab.
