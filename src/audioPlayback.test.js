@@ -18,6 +18,7 @@ describe('iPad audio session and packaged speech', () => {
     const { LOCAL_ROUTES } = await import('./localRoutes.js');
     const source = readFileSync(new URL('./bus327.js', import.meta.url), 'utf8');
     const route327 = Function('return (' + source.match(/const CONFIG = ([\s\S]*?);/)[1] + ')')();
+    const verified = new Set();
     for (const route of [route327, ROUTE_396, ...LOCAL_ROUTES]) {
       for (const dir of Object.values(route.directions)) {
         dir.stations.forEach((stationName, stationIndex) => {
@@ -26,6 +27,8 @@ describe('iPad audio session and packaged speech', () => {
             const clips = recordedClips(script.cn);
             expect(clips.length).toBeGreaterThan(0);
             clips.forEach(url => {
+              if (verified.has(url)) return;
+              verified.add(url);
               const bytes = readFileSync(new URL('../public' + url, import.meta.url));
               expect(bytes.toString('ascii', 0, 4)).toBe('RIFF');
               expect(bytes.length).toBeGreaterThan(1000);

@@ -1,6 +1,6 @@
 import { plant } from './avenue.js';
 import * as THREE from 'three';
-import city from './city327.json';
+import city from './cityData.js';
 
 // WGS84 east/south coordinates packed in decimetres. Keep geometry in local
 // batches so the two mirror cameras can cull blocks independently.

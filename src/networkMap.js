@@ -1,6 +1,6 @@
-﻿import city from './city327.json';
+﻿import city from './cityData.js';
 
-const colors=['#ffcb64','#6ae0cf','#ef92bc','#aaafff','#93d97a','#62bdff','#ff9776'];
+const colors=['#ffcb64','#6ae0cf','#ef92bc','#aaafff','#93d97a','#62bdff','#ff9776','#5af2ff'];
 export function networkMap(routes, geodata, project, pick, current) {
   const dialog=document.createElement('dialog');
   dialog.id='cityPicker';
@@ -24,7 +24,7 @@ export function networkMap(routes, geodata, project, pick, current) {
   function fit(items){
     const points=items.flatMap(t=>t.points),xs=points.map(p=>p.x),zs=points.map(p=>p.z);
     const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...zs),b=Math.max(...zs);
-    scale=Math.min((w-132)/(r-l),(h-244)/(b-t));
+    scale=Math.min((w-132)/(r-l),(h-(h<500?208:320))/(b-t));
     center={x:(l+r)/2,z:(t+b)/2+32/scale};
     draw();
   }

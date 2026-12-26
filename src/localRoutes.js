@@ -2,6 +2,19 @@ import { ROUTE_396 } from './routes396.js';
 
 // Public station snapshots checked on 2026-12-20; English names are game translations.
 const extraEnglish = {
+  "地铁鱼珠站总站": "Yuzhu Metro Station Terminal",
+  "茅岗路南": "Maogang Road South",
+  "坑田": "Kengtian",
+  "坑头": "Kengtou",
+  "东苑小区": "Dongyuan Estate",
+  "港湾市场（广医五院）": "Gangwan Market (Fifth Affiliated Hospital of Guangzhou Medical University)",
+  "港湾路口": "Gangwan Road Junction",
+  "大沙西": "Dasha West",
+  "大沙东": "Dasha East",
+  "丰乐路": "Fengle Road",
+  "怡港花园": "Yigang Garden",
+  "地铁裕丰围站": "Yufengwei Metro Station",
+
   "大观路北总站（大观湿地公园）": "Daguan Road North, Wetland Park Terminal",
   "力康路": "Likang Road",
   "力康路东": "Likang Road East",
@@ -390,6 +403,7 @@ export const LOCAL_ROUTES = [
   },
   {
     "routeNo": "328",
+    "loopLabel": "天鹅谷 ↻ 长岭居小学",
     "loop": true,
     "directions": {
       "1": {
@@ -436,6 +450,45 @@ export const LOCAL_ROUTES = [
       "1": "https://www.modiauto.com.cn/cx/bus_39035.html"
     },
     "adjustmentSource": "https://jtj.gz.gov.cn/zwgg/ywgg/ggjt/gjxldzgg/content/post_10972091.html"
+  },
+  {
+    "routeNo": "329",
+    "loopLabel": "地铁鱼珠站 ↻ 地铁裕丰围站",
+    "loop": true,
+    "directions": {
+      "1": {
+        "name": "环线",
+        "stations": [
+          "地铁鱼珠站总站",
+          "茅岗路南",
+          "坑田",
+          "坑头",
+          "东苑小区",
+          "港湾市场（广医五院）",
+          "港湾路口",
+          "大沙西",
+          "大沙东",
+          "丰乐路",
+          "怡港花园",
+          "地铁裕丰围站",
+          "怡港花园",
+          "丰乐路",
+          "大沙东",
+          "大沙西",
+          "港湾路口",
+          "港湾市场（广医五院）",
+          "东苑小区",
+          "坑头",
+          "坑田",
+          "茅岗路南",
+          "地铁鱼珠站总站"
+        ]
+      }
+    },
+    "sources": {
+      "1": "https://ctwiki.top/index.php?title=329"
+    },
+    "scheduleSource": "https://chelaile.net.cn/routes/guangzhou/329"
   }
 ].map(route => ({ ...route, stationEN: { ...ROUTE_396.stationEN, ...extraEnglish } }));
 

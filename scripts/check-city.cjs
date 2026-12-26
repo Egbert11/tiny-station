@@ -6,8 +6,16 @@ const path = require('node:path');
 
 async function check() {
   const { createServer } = await import('vite');
-  const server = await createServer({ server: { host: '127.0.0.1' } });
-  await server.listen();
+  const server = process.env.BUS_URL ? null : await createServer({
+    server: { host: '127.0.0.1', port: 0 },
+    plugins: [{
+      name: 'test-bus-physics',
+      transform(code,id) {
+        if (id.endsWith('/src/bus327.js')) return code+'\nwindow.simStep=updateBus;';
+      },
+    }],
+  });
+  await server?.listen();
   const out = process.argv[2] || 'dist/check-city';
   mkdirSync(out, { recursive: true });
   let browser;
@@ -21,12 +29,15 @@ async function check() {
     });
     page.setDefaultTimeout(12000);
     const shot = name=>page.screenshot({path:path.join(out,name+'.png')});
-    await page.goto(server.resolvedUrls.local[0]);
+    await page.goto(process.env.BUS_URL || server.resolvedUrls.local[0]);
+    await page.locator('#routeSelect').selectOption('329');
+    assert.match(await page.locator('#routeSelect option:checked').textContent(),/鱼珠.*裕丰围/);
+    await page.locator('#routeSelect').selectOption('327');
     await page.locator('#pickBus').tap();
     await shot('map');
-    // Tap the 328 bus on the region overview, then test zoom and pan.
-    await page.touchscreen.tap(232,107);
-    assert.match(await page.locator('.selectedTrip').innerText(),/^328/);
+    // Tap the 329 bus on the region overview, then test zoom and pan.
+    await page.touchscreen.tap(335,594);
+    assert.match(await page.locator('.selectedTrip').innerText(),/^329/);
     await page.locator('.networkZoom button').first().tap();
     await page.mouse.move(400,300);
     await page.mouse.down();
@@ -34,8 +45,8 @@ async function check() {
     await page.mouse.up();
     await shot('zoom');
     let first=true;
-    for(const id of ['327','396','夜60','333','446','327A','328']) {
-      for(const dir of id==='328'?[1]:[1,2]) {
+    for(const id of ['327','396','夜60','333','446','327A','328','329']) {
+      for(const dir of ['328','329'].includes(id)?[1]:[1,2]) {
         if(!first) await page.locator('#changeBus').tap();
         first=false;
         await page.getByRole('button',{name:id,exact:true}).tap();
@@ -70,10 +81,27 @@ async function check() {
         }
       }
     }
+    // Accelerate the local physics clock without rendering 28,000 frames.
+    if(server) {
+      const lap=await page.evaluate(()=>{
+        const {B,R,hold}=window.__BUS327__;
+        hold.thr=true;
+        let max=0;
+        for(let i=0;i<60000;i++){
+          window.simStep(1/60);
+          max=Math.max(max,B.s);
+          if(B.s<100 && max>R.len-100)break;
+        }
+        hold.thr=false;
+        return {max,len:R.len,end:B.s};
+      });
+      console.log('329 lap',lap);
+      assert.ok(lap.max>lap.len-30 && lap.end<100);
+    }
     assert.deepEqual(errors,[]);
   } finally {
     await browser?.close();
-    await server.close();
+    await server?.close();
   }
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

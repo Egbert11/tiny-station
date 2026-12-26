@@ -1453,7 +1453,7 @@ function selectRoute() {
 for (const route of LOCAL_ROUTES) {
   const option = document.createElement('option');
   option.value = route.routeNo;
-  option.textContent = route.loop ? `${route.routeNo} 路 · 天鹅谷 ↻ 长岭居小学 · 环线` : `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
+  option.textContent = route.loop ? `${route.routeNo} 路 · ${route.loopLabel} · 环线` : `${route.routeNo} 路 · ${route.directions[1].stations[0]} ⇄ ${route.directions[1].stations.at(-1)}`;
   $('routeSelect').appendChild(option);
 }
 $('routeSelect').onchange = selectRoute;

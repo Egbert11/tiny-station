@@ -2,10 +2,30 @@
 import { readFileSync } from 'node:fs';
 import { LOCAL_ROUTES } from './localRoutes.js';
 import { ROUTE_396 } from './routes396.js';
-import city from './city327.json';
+import city from './cityData.js';
 import services from './services.json';
 
 describe('Shared Huangpu network', () => {
+  it('runs 329 via the northbound Yufengwei stop once and returns to Yuzhu', () => {
+    const route=LOCAL_ROUTES.find(r=>r.routeNo==='329');
+    expect(route.loop).toBe(true);
+    expect(Object.keys(route.directions)).toEqual(['1']);
+    const out='地铁鱼珠站总站 茅岗路南 坑田 坑头 东苑小区 港湾市场（广医五院） 港湾路口 大沙西 大沙东 丰乐路 怡港花园'.split(' ');
+    const names=route.directions[1].stations;
+    expect(names).toEqual([...out,'地铁裕丰围站',...out.reverse()]);
+    const manifest=JSON.parse(readFileSync('public/voice/manifest.json','utf8'));
+    for(const name of ['329',...names]){
+      if(name!=='329')expect(route.stationEN[name]).toMatch(/[A-Za-z]/);
+      expect(readFileSync('public'+manifest[name]).length).toBeGreaterThan(44);
+    }
+    const {coordinates,stations}=services['329'][1];
+    expect(coordinates[0]).toEqual(coordinates.at(-1));
+    const turn=stations[11];
+    expect(turn.p[0]).toBeCloseTo(113.45052,4);
+    expect(coordinates[turn.vertex-1][1]).toBeLessThan(turn.p[1]);
+    expect(coordinates[turn.vertex+1][1]).toBeGreaterThan(turn.p[1]);
+    expect(coordinates.filter(p=>String(p)===String(turn.p))).toHaveLength(1);
+  });
   it('keeps the published order and every repeated stop on the regional road graph', () => {
     for (const route of [ROUTE_396, ...LOCAL_ROUTES]) {
       const service=services[route.routeNo];

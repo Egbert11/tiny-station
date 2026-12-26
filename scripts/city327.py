@@ -7,7 +7,7 @@ from shapely.ops import unary_union
 from PIL import Image
 
 root = Path(sys.argv[1])
-osm = json.loads((root/'overpass-api.de.json').read_text('utf8'))
+south = '--329' in sys.argv
 geo = json.loads(Path('src/bus327.js').read_text('utf8').split('let ROUTE_GEO = ')[1].split(';')[0])
 lon, lat = geo['origin']
 ky = math.pi*6378137/180
@@ -25,9 +25,9 @@ for directions in services.values():
 path = unary_union(routes)
 path_index=STRtree(routes)
 def road_distance(p):return routes[path_index.nearest(p)].distance(p)
-area=box(-11900,-6750,8850,4400)
+area=box(-10600,7000,-5600,10400) if south else box(-11900,-6750,8850,4400)
 safe = path.buffer(16)
-ways = list({w['id']:w for dataset in ['ways.json','blocks.json','overpass-api.de.json'] for w in json.loads((root/dataset).read_text('utf8'))['elements']}.values())
+ways = list({w['id']:w for dataset in (['ways.json','blocks.json'] if south else ['ways.json','blocks.json','overpass-api.de.json']) for w in json.loads((root/dataset).read_text('utf8'))['elements']}.values())
 def coords(w):
     return [xy(p['lon'],p['lat']) for p in w['geometry']]
 
@@ -96,7 +96,7 @@ def surface(kind,g):
 from shapely.geometry import box
 paved = unary_union(roads)
 for x in range(-12000,9000,500):
-    for z in range(-7000,4500,500):
+    for z in range(7000,10500,500) if south else range(-7000,4500,500):
         surface('road',clip_by_rect(paved,x,z,x+500,z+500))
 prepare(safe)
 for w in ways:
@@ -167,11 +167,11 @@ for line in parts(paved.buffer(5).boundary.intersection(path.buffer(180))):
         p=line.interpolate(distance)
         if not clear.contains(p): city['avenues'].extend([round(p.x),round(p.y)])
 # Real relief with the driving corridor graded flat, no elevation changes to bus physics.
-dem={y:Image.open(root/f'{y}.png').convert('RGB') for y in range(1775,1778)}
+dem={} if south else {y:Image.open(root/f'{y}.png').convert('RGB') for y in range(1775,1778)}
 forest=unary_union(trees)
 forest=forest.difference(paved.buffer(3)).difference(safe)
 city['trees']=[]
-for x in range(-5000,1500,40):
+for x in [] if south else range(-5000,1500,40):
     row=[]
     for z in range(-5500,2000,40):
         p=Point(x,z)
@@ -186,7 +186,7 @@ for x in range(-5000,1500,40):
 city['junctions']=sorted(set(map(tuple,city['junctions'])))
 from statistics import median
 all_roads=unary_union(list(lookup.values()))
-for route in geo['routes'].values():
+for route in [] if south else geo['routes'].values():
     line=LineString([xy(*p) for p in route['coordinates']])
     samples=[all_roads.distance(line.interpolate(i)) for i in range(0,int(line.length),5)]
     print('Road offsets at 5m: count, median, max (m)',len(samples),median(samples),max(samples))
@@ -218,4 +218,4 @@ for (x,z),chunk in chunks.items():
     filename=f'{x}_{z}.json'
     city['tiles'].append([filename,min(xs),min(zs),max(xs),max(zs)])
     (folder/filename).write_text(json.dumps(chunk,separators=(',',':')))
-Path('src/city327.json').write_text(json.dumps(city,separators=(',',':')))
+Path('src/city329.json' if south else 'src/city327.json').write_text(json.dumps(city,separators=(',',':')))
